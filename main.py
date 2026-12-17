@@ -26,6 +26,8 @@ if os.path.isdir(os.path.join("sites", "rvis")):
     app.mount("/rvis", StaticFiles(directory=os.path.join("sites", "rvis"), html=True), name="rvis_site")
 if os.path.isdir(os.path.join("sites", "rag")):
     app.mount("/rag", StaticFiles(directory=os.path.join("sites", "rag"), html=True), name="rag_site")
+if os.path.isdir(os.path.join("sites", "qrgen")):
+    app.mount("/qrgen", StaticFiles(directory=os.path.join("sites", "qrgen"), html=True), name="qrgen_site")
 templates = Jinja2Templates(directory="templates")
 
 
@@ -72,7 +74,7 @@ FEATURED_PROJECTS = [
             "local llama.cpp bots, and zero-trust Tailscale + Cloudflare Tunnels with GitHub Pages failover."
         ),
         "highlights": [
-            "Single FastAPI process routes runsonpotato.dev, rvis.runsonpotato.dev, and rag.runsonpotato.dev via Host headers.",
+            "Single FastAPI process routes runsonpotato.dev, rvis.runsonpotato.dev, rag.runsonpotato.dev, and qrgen.runsonpotato.dev via Host headers.",
             "Streams live ARM64 CPU/RAM telemetry over Server-Sent Events with Android /proc/stat fallback handling.",
             "Zero-trust remote ops over Tailscale and Cloudflare Tunnels plus automated static failover.",
         ],
@@ -309,7 +311,7 @@ DOSSIER_CHUNKS = [
         "text": (
             "PoTaTO (Portable Tachyon Terminal Outlet) is Ravi's self-hosted ARM64 edge server built on a broken-screen "
             "Samsung Galaxy S22 Ultra (Snapdragon 8 Gen 1, 12GB RAM, 512GB UFS) running headless Linux via Termux. "
-            "It serves runsonpotato.dev, rvis.runsonpotato.dev, and rag.runsonpotato.dev through FastAPI, SQLite, "
+            "It serves runsonpotato.dev, rvis.runsonpotato.dev, rag.runsonpotato.dev, and qrgen.runsonpotato.dev through FastAPI, SQLite, "
             "Server-Sent Events telemetry, local llama.cpp experiments, Tailscale, Cloudflare Tunnels, and GitHub Pages failover."
         ),
     },
@@ -479,6 +481,7 @@ def read_stats():
 SUBDOMAIN_SITES = {
     "rvis": os.path.join("sites", "rvis", "index.html"),
     "rag": os.path.join("sites", "rag", "index.html"),
+    "qrgen": os.path.join("sites", "qrgen", "index.html"),
 }
 
 
