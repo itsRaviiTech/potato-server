@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>QRGen — Client-Side QR Studio · Ravishanker Bahalu</title>
-    <meta name="description" content="Client-side QR Code Studio supporting URL/Text, Wi-Fi, vCard, Email, custom colors, center logo overlay, and crisp PNG/SVG export — hosted on runsonpotato.dev.">
+    <title>QRGEN // Dynamic QR Studio — runsonpotato.dev</title>
+    <meta name="description" content="Dynamic & Static QR Code Studio with custom dot/corner styles, gradients, logo overlays, /r/ short links, and live scan analytics — self-hosted on runsonpotato.dev.">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306080C'/%3E%3Crect x='7' y='7' width='7' height='7' rx='1.5' stroke='%2310B981' stroke-width='2' fill='none'/%3E%3Crect x='18' y='7' width='7' height='7' rx='1.5' stroke='%2310B981' stroke-width='2' fill='none'/%3E%3Crect x='7' y='18' width='7' height='7' rx='1.5' stroke='%2310B981' stroke-width='2' fill='none'/%3E%3Crect x='18' y='18' width='3' height='3' fill='%2310B981'/%3E%3Crect x='22' y='22' width='3' height='3' fill='%23F59E0B'/%3E%3C/svg%3E">
     <script>
         (function () {
@@ -16,6 +16,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/qr-code-styling@1.9.2/lib/qr-code-styling.js"></script>
     <style>
         :root, [data-theme="dark"] {
             --bg: #06080C;
@@ -75,7 +76,7 @@
         a { color: inherit; text-decoration: none; }
         .mono { font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
 
-        /* --- STICKY TOP NAV --- */
+        /* --- TOP NAV --- */
         .top-nav {
             position: sticky;
             top: 0;
@@ -85,46 +86,50 @@
             -webkit-backdrop-filter: blur(14px);
             border-bottom: 1px solid var(--border);
         }
-        .scroll-progress {
-            position: absolute;
-            left: 0; right: 0; bottom: -1px; height: 2px;
-            background: linear-gradient(90deg, var(--accent), #34D399, var(--accent-2));
-            transform: scaleX(0); transform-origin: 0 50%;
-            pointer-events: none;
-        }
         .nav-inner {
-            max-width: 1080px;
+            max-width: 1120px;
             margin: 0 auto;
-            padding: 13px 24px;
+            padding: 12px 24px;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 16px;
+            gap: 12px;
         }
-        .nav-back { font-family: var(--font-mono); font-size: 13px; font-weight: 600; transition: color 0.15s; }
+        .nav-back { font-family: var(--font-mono); font-size: 13px; font-weight: 700; white-space: nowrap; }
         .nav-back span { color: var(--accent); }
         .nav-back:hover { color: var(--accent); }
-        .nav-right { display: flex; align-items: center; gap: 10px; }
+        .nav-right { display: flex; align-items: center; gap: 8px; }
+
         .pill-btn {
             display: inline-flex;
             align-items: center;
+            justify-content: center;
             gap: 6px;
-            min-height: 32px;
-            padding: 5px 12px;
+            min-height: 34px;
+            padding: 5px 13px;
             border-radius: 999px;
             border: 1px solid var(--border);
             background: var(--surface);
             color: var(--text-secondary);
             font-family: var(--font-mono);
-            font-size: 11px;
+            font-size: 11.5px;
+            font-weight: 500;
             cursor: pointer;
-            transition: border-color 0.2s, color 0.2s;
+            white-space: nowrap;
+            transition: border-color 0.2s, color 0.2s, transform 0.18s;
         }
         .pill-btn:hover { border-color: var(--accent); color: var(--text); }
+        .pill-btn.accent { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-border); }
 
-        /* --- MAIN LAYOUT --- */
-        .container { max-width: 1080px; margin: 0 auto; padding: 44px 24px 72px; }
-        .hero { margin-bottom: 34px; }
+        .container { max-width: 1120px; margin: 0 auto; padding: 38px 24px 72px; }
+        .hero {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            gap: 16px;
+            margin-bottom: 28px;
+        }
         .status-pill {
             display: inline-flex;
             align-items: center;
@@ -136,20 +141,19 @@
             border: 1px solid var(--accent-border);
             padding: 4px 12px;
             border-radius: 999px;
-            margin-bottom: 14px;
+            margin-bottom: 10px;
         }
         .hero h1 {
             font-family: var(--font-display);
-            font-size: clamp(2.1rem, 4.8vw, 3.1rem);
+            font-size: clamp(2rem, 4.5vw, 2.9rem);
             font-weight: 700;
             letter-spacing: -0.03em;
             line-height: 1.08;
-            margin-bottom: 8px;
         }
         .hero h1 span { color: var(--accent); }
-        .hero p { color: var(--text-secondary); font-size: 15px; max-width: 640px; }
+        .hero p { color: var(--text-secondary); font-size: 14.5px; margin-top: 6px; max-width: 560px; }
 
-        /* --- WORKSPACE GRID --- */
+        /* --- STUDIO GRID --- */
         .studio-grid {
             display: grid;
             grid-template-columns: 1.15fr 0.85fr;
@@ -164,17 +168,16 @@
             box-shadow: var(--shadow);
         }
 
-        /* Mode Tabs with Sliding Pill */
+        /* Sliding Mode Pill (Dynamic vs Static) */
         .mode-bar {
             position: relative;
             display: inline-flex;
-            flex-wrap: wrap;
             gap: 3px;
             padding: 3px;
             border-radius: 999px;
             background: var(--bg);
             border: 1px solid var(--border);
-            margin-bottom: 20px;
+            margin-bottom: 18px;
         }
         .mode-slider {
             position: absolute;
@@ -203,15 +206,11 @@
             transition: color 0.2s;
         }
         .mode-btn.active { color: var(--accent); }
-        .mode-btn:hover { color: var(--text); }
-
-        .mode-panel { display: none; flex-direction: column; gap: 12px; }
-        .mode-panel.active { display: flex; }
 
         .field-label {
             display: block;
             font-family: var(--font-mono);
-            font-size: 11px;
+            font-size: 10.5px;
             color: var(--text-muted);
             text-transform: uppercase;
             letter-spacing: 0.06em;
@@ -230,29 +229,10 @@
             transition: border-color 0.2s, box-shadow 0.2s;
         }
         .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-        textarea.input { min-height: 86px; resize: vertical; font-family: var(--font-mono); font-size: 13px; }
         .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-
-        .divider { border: 0; border-top: 1px solid var(--border); margin: 20px 0; }
-
-        /* Customization Controls */
-        .presets { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
-        .preset-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            font-family: var(--font-mono);
-            font-size: 11px;
-            padding: 5px 10px;
-            border-radius: 999px;
-            border: 1px solid var(--border);
-            background: var(--bg);
-            color: var(--text-secondary);
-            cursor: pointer;
-            transition: border-color 0.15s, color 0.15s;
-        }
-        .preset-chip:hover { border-color: var(--accent); color: var(--text); }
-        .swatch { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); }
+        .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .stack { display: flex; flex-direction: column; gap: 13px; }
+        .divider { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
 
         .color-pair {
             display: flex;
@@ -263,55 +243,11 @@
             border-radius: 11px;
             padding: 6px 10px;
         }
-        .color-pair input[type="color"] {
-            width: 28px;
-            height: 28px;
-            border: none;
-            background: transparent;
-            cursor: pointer;
-            border-radius: 6px;
-        }
-        .color-pair span { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+        .color-pair input[type="color"] { width: 26px; height: 26px; border: none; background: transparent; cursor: pointer; }
+        .color-pair span { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-secondary); }
 
-        /* Custom Toggle Switch */
-        .switch-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            padding: 10px 13px;
-            border-radius: 11px;
-            border: 1px solid var(--border);
-            background: var(--bg);
-            cursor: pointer;
-            user-select: none;
-        }
-        .switch-input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-        .switch-track {
-            position: relative;
-            width: 42px;
-            height: 22px;
-            border-radius: 999px;
-            background: var(--surface-2);
-            border: 1px solid var(--border-strong);
-            flex-shrink: 0;
-            transition: background 0.25s var(--ease-out);
-        }
-        .switch-thumb {
-            position: absolute;
-            top: 2px;
-            left: 2px;
-            width: 16px;
-            height: 16px;
-            border-radius: 50%;
-            background: var(--text-secondary);
-            transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s;
-        }
-        .switch-input:checked + .switch-track { background: var(--accent); border-color: var(--accent); }
-        .switch-input:checked + .switch-track .switch-thumb { transform: translateX(20px); background: #03130D; }
-
-        /* --- PREVIEW STAGE --- */
-        .preview-card { position: sticky; top: 76px; }
+        /* Preview Column */
+        .preview-card { position: sticky; top: 72px; }
         .qr-stage {
             background: repeating-conic-gradient(var(--surface-2) 0% 25%, var(--bg) 0% 50%) 50% / 18px 18px;
             border: 1px solid var(--border);
@@ -320,28 +256,25 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            min-height: 310px;
-            margin-bottom: 16px;
+            min-height: 300px;
+            margin-bottom: 14px;
         }
-        #qr-canvas {
-            max-width: 100%;
-            height: auto !important;
-            border-radius: 12px;
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
-            transition: transform 0.25s var(--ease-out);
+        #qr-preview-box {
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+            line-height: 0;
         }
-        .payload-preview {
+        .encoded-box {
             background: var(--bg);
             border: 1px solid var(--border);
             border-radius: 10px;
             padding: 9px 12px;
             font-family: var(--font-mono);
-            font-size: 11px;
+            font-size: 11.5px;
             color: var(--text-muted);
             word-break: break-all;
-            margin-bottom: 16px;
-            max-height: 70px;
-            overflow-y: auto;
+            margin-bottom: 14px;
         }
 
         .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -352,7 +285,7 @@
             align-items: center;
             justify-content: center;
             gap: 7px;
-            min-height: 40px;
+            min-height: 41px;
             padding: 9px 16px;
             border-radius: 11px;
             font-size: 13px;
@@ -373,25 +306,21 @@
         }
         .btn-full { grid-column: span 2; }
 
-        /* Recent History */
-        .history-section { margin-top: 24px; }
-        .history-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-        .hist-chip {
+        .edit-banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 14px;
+            border-radius: 12px;
+            background: var(--accent-soft);
+            border: 1px solid var(--accent-border);
             font-family: var(--font-mono);
-            font-size: 11px;
-            color: var(--text-secondary);
-            background: var(--surface);
-            border: 1px solid var(--border);
-            padding: 6px 12px;
-            border-radius: 999px;
-            cursor: pointer;
-            max-width: 260px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            transition: border-color 0.15s, color 0.15s;
+            font-size: 11.5px;
+            color: var(--accent);
+            margin-bottom: 16px;
         }
-        .hist-chip:hover { border-color: var(--accent); color: var(--text); }
+        .edit-banner.show { display: flex; }
 
         .toast {
             position: fixed;
@@ -414,8 +343,8 @@
         .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
         footer {
-            margin-top: 56px;
-            padding-top: 24px;
+            margin-top: 52px;
+            padding-top: 22px;
             border-top: 1px solid var(--border);
             display: flex;
             justify-content: space-between;
@@ -430,11 +359,11 @@
             .preview-card { position: static; }
         }
         @media (max-width: 600px) {
-            .container { padding: 28px 16px 56px; }
+            .container { padding: 24px 16px 56px; }
             .card { padding: 18px; }
-            .row-2, .btn-grid { grid-template-columns: 1fr; }
+            .row-2, .row-3, .btn-grid { grid-template-columns: 1fr; }
             .btn-full { grid-column: span 1; }
-            .input, textarea.input { font-size: 16px; }
+            .input, select.input { font-size: 16px; }
         }
     </style>
 </head>
@@ -444,204 +373,174 @@
         <div class="nav-inner">
             <a id="portfolio-back" class="nav-back" href="https://runsonpotato.dev">← runsonpotato<span>.dev</span></a>
             <div class="nav-right">
-                <span class="mono" style="color:var(--accent)">QRGEN // STUDIO</span>
+                <a id="dash-link" class="pill-btn accent" href="/dashboard">Dashboard &amp; Stats ↗</a>
                 <button type="button" class="pill-btn" id="theme-toggle">Light</button>
             </div>
         </div>
-        <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
     </nav>
     <script>
-        if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
-            document.getElementById('portfolio-back').href = '/';
-        }
+        (function () {
+            var isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+            if (isLocal) {
+                document.getElementById('portfolio-back').href = '/';
+                document.getElementById('dash-link').href = '/qrgen/dashboard';
+            }
+        })();
     </script>
 
     <div class="container">
         <header class="hero">
-            <div class="status-pill">● 100% Client-Side · Zero Tracking · PNG &amp; Vector SVG</div>
-            <h1>QR<span>Gen</span> Studio</h1>
-            <p>Generate high-resolution QR codes for URLs, Wi-Fi networks, vCards, or email — with custom color palettes, optional center logos, and instant PNG/SVG export.</p>
+            <div>
+                <div class="status-pill">● Dynamic /r/ Short Links · Live Scan Analytics · SQLite on S22 Ultra</div>
+                <h1>QR<span>Gen</span> Studio</h1>
+                <p>Create tracked dynamic QR codes (change destination URLs anytime without reprinting) or styled static QRs with custom gradients, dot shapes, and center logos.</p>
+            </div>
         </header>
 
+        <div class="edit-banner" id="edit-banner">
+            <span id="edit-banner-text">Editing saved QR</span>
+            <a id="edit-cancel" href="/" style="text-decoration:underline;">+ Create New Instead</a>
+        </div>
+
         <div class="studio-grid">
-            <!-- LEFT: CONTROLS -->
+            <!-- LEFT: CONFIG & STYLE -->
             <div class="card">
                 <div class="mode-bar" id="mode-bar" role="tablist">
                     <span class="mode-slider" id="mode-slider" aria-hidden="true"></span>
-                    <button type="button" class="mode-btn active" data-mode="url">URL / Text</button>
-                    <button type="button" class="mode-btn" data-mode="wifi">Wi-Fi</button>
-                    <button type="button" class="mode-btn" data-mode="vcard">vCard</button>
-                    <button type="button" class="mode-btn" data-mode="email">Email</button>
+                    <button type="button" class="mode-btn active" data-mode="dynamic">Dynamic (Tracked)</button>
+                    <button type="button" class="mode-btn" data-mode="static">Static (Direct)</button>
                 </div>
 
-                <!-- URL / TEXT -->
-                <div class="mode-panel active" id="panel-url">
-                    <div>
-                        <label class="field-label" for="qr-text">URL or Text</label>
-                        <textarea class="input" id="qr-text" placeholder="https://runsonpotato.dev">https://runsonpotato.dev</textarea>
-                    </div>
-                </div>
-
-                <!-- WI-FI -->
-                <div class="mode-panel" id="panel-wifi">
-                    <div>
-                        <label class="field-label" for="wifi-ssid">Network Name (SSID)</label>
-                        <input type="text" class="input" id="wifi-ssid" placeholder="PotatoLab_5G" />
-                    </div>
+                <div class="stack">
                     <div class="row-2">
                         <div>
-                            <label class="field-label" for="wifi-pass">Password</label>
-                            <input type="text" class="input" id="wifi-pass" placeholder="Enter Wi-Fi password" />
+                            <label class="field-label" for="qr-title">QR Title *</label>
+                            <input type="text" class="input" id="qr-title" placeholder="e.g. Resume Portfolio Link" value="Portfolio Link" />
                         </div>
-                        <div>
-                            <label class="field-label" for="wifi-enc">Security</label>
-                            <select class="input" id="wifi-enc">
-                                <option value="WPA">WPA / WPA2 / WPA3</option>
-                                <option value="WEP">WEP</option>
-                                <option value="nopass">Open (No Password)</option>
-                            </select>
+                        <div id="slug-wrap">
+                            <label class="field-label" for="qr-slug">Custom Slug (optional)</label>
+                            <input type="text" class="input" id="qr-slug" placeholder="auto-generated e.g. ravi-cv" />
                         </div>
                     </div>
-                </div>
 
-                <!-- VCARD -->
-                <div class="mode-panel" id="panel-vcard">
-                    <div class="row-2">
-                        <div>
-                            <label class="field-label" for="vc-name">Full Name</label>
-                            <input type="text" class="input" id="vc-name" placeholder="Ravishanker Bahalu" />
-                        </div>
-                        <div>
-                            <label class="field-label" for="vc-org">Title / Company</label>
-                            <input type="text" class="input" id="vc-org" placeholder="AI/ML & Software Engineer" />
-                        </div>
-                    </div>
-                    <div class="row-2">
-                        <div>
-                            <label class="field-label" for="vc-email">Email</label>
-                            <input type="email" class="input" id="vc-email" placeholder="ravibahalu@gmail.com" />
-                        </div>
-                        <div>
-                            <label class="field-label" for="vc-url">Website</label>
-                            <input type="url" class="input" id="vc-url" placeholder="https://runsonpotato.dev" />
-                        </div>
-                    </div>
-                </div>
-
-                <!-- EMAIL -->
-                <div class="mode-panel" id="panel-email">
                     <div>
-                        <label class="field-label" for="em-to">Recipient Email</label>
-                        <input type="email" class="input" id="em-to" placeholder="ravibahalu@gmail.com" />
-                    </div>
-                    <div>
-                        <label class="field-label" for="em-sub">Subject</label>
-                        <input type="text" class="input" id="em-sub" placeholder="Hello from runsonpotato.dev" />
-                    </div>
-                    <div>
-                        <label class="field-label" for="em-body">Message</label>
-                        <textarea class="input" id="em-body" placeholder="Optional message body..."></textarea>
+                        <label class="field-label" for="qr-target">Destination URL / Content *</label>
+                        <input type="text" class="input" id="qr-target" placeholder="https://runsonpotato.dev" value="https://runsonpotato.dev" />
                     </div>
                 </div>
 
                 <hr class="divider" />
 
-                <span class="field-label">Style Presets</span>
-                <div class="presets">
-                    <button type="button" class="preset-chip" data-fg="#0F172A" data-bg="#FFFFFF"><span class="swatch" style="background:#0F172A"></span>Classic</button>
-                    <button type="button" class="preset-chip" data-fg="#059669" data-bg="#FFFFFF"><span class="swatch" style="background:#059669"></span>Emerald</button>
-                    <button type="button" class="preset-chip" data-fg="#10B981" data-bg="#06080C"><span class="swatch" style="background:#10B981"></span>Potato Dark</button>
-                    <button type="button" class="preset-chip" data-fg="#38BDF8" data-bg="#0B1120"><span class="swatch" style="background:#38BDF8"></span>Midnight Sky</button>
-                </div>
-
-                <div class="row-2" style="margin-bottom:12px;">
-                    <div>
-                        <label class="field-label" for="fg-color">Foreground</label>
-                        <div class="color-pair">
-                            <input type="color" id="fg-color" value="#0F172A" />
-                            <span id="fg-hex">#0F172A</span>
+                <div class="stack">
+                    <div class="row-3">
+                        <div>
+                            <label class="field-label" for="dotType">Dot Shape</label>
+                            <select class="input" id="dotType">
+                                <option value="rounded" selected>Rounded</option>
+                                <option value="dots">Dots</option>
+                                <option value="classy">Classy</option>
+                                <option value="classy-rounded">Classy Rounded</option>
+                                <option value="extra-rounded">Extra Rounded</option>
+                                <option value="square">Square</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="field-label" for="cornerSqType">Corner Frame</label>
+                            <select class="input" id="cornerSqType">
+                                <option value="extra-rounded" selected>Extra Rounded</option>
+                                <option value="dot">Circle</option>
+                                <option value="square">Square</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="field-label" for="cornerDotType">Corner Dot</label>
+                            <select class="input" id="cornerDotType">
+                                <option value="dot" selected>Dot</option>
+                                <option value="square">Square</option>
+                            </select>
                         </div>
                     </div>
-                    <div>
-                        <label class="field-label" for="bg-color">Background</label>
-                        <div class="color-pair">
-                            <input type="color" id="bg-color" value="#FFFFFF" />
-                            <span id="bg-hex">#FFFFFF</span>
+
+                    <div class="row-3">
+                        <div>
+                            <label class="field-label" for="gradientType">Gradient</label>
+                            <select class="input" id="gradientType">
+                                <option value="none">Solid Color</option>
+                                <option value="linear" selected>Linear Gradient</option>
+                                <option value="radial">Radial Gradient</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="field-label" for="dotColor1">Primary Color</label>
+                            <div class="color-pair">
+                                <input type="color" id="dotColor1" value="#059669" />
+                                <span id="dotColor1-hex">#059669</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="field-label" for="dotColor2">Gradient Color 2</label>
+                            <div class="color-pair">
+                                <input type="color" id="dotColor2" value="#0F172A" />
+                                <span id="dotColor2-hex">#0F172A</span>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div class="row-2" style="margin-bottom:12px;">
-                    <div>
-                        <label class="field-label" for="ec-level">Error Correction</label>
-                        <select class="input" id="ec-level">
-                            <option value="L">L — Low (7%)</option>
-                            <option value="M">M — Medium (15%)</option>
-                            <option value="Q">Q — Quartile (25%)</option>
-                            <option value="H" selected>H — High (30% · Best for logo)</option>
-                        </select>
+                    <div class="row-2">
+                        <div>
+                            <label class="field-label" for="cornerColor">Corner Accent</label>
+                            <div class="color-pair">
+                                <input type="color" id="cornerColor" value="#0F172A" />
+                                <span id="cornerColor-hex">#0F172A</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="field-label" for="bgColor">Background</label>
+                            <div class="color-pair">
+                                <input type="color" id="bgColor" value="#FFFFFF" />
+                                <span id="bgColor-hex">#FFFFFF</span>
+                            </div>
+                        </div>
                     </div>
-                    <div>
-                        <label class="field-label" for="qr-size">Export Size</label>
-                        <select class="input" id="qr-size">
-                            <option value="320">320 × 320 px</option>
-                            <option value="512" selected>512 × 512 px</option>
-                            <option value="1024">1024 × 1024 px (HD)</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div style="display:flex; flex-direction:column; gap:10px;">
-                    <label class="switch-row" for="bg-transparent">
-                        <span style="font-size:13px; color:var(--text-secondary);">Transparent PNG / SVG Background</span>
-                        <input type="checkbox" class="switch-input" id="bg-transparent" />
-                        <span class="switch-track"><span class="switch-thumb"></span></span>
-                    </label>
 
                     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                         <input type="file" id="logo-file" accept="image/*" style="display:none;" />
                         <button type="button" class="btn" id="logo-btn">Upload Center Logo</button>
                         <button type="button" class="btn" id="logo-clear" style="display:none;">Remove Logo</button>
-                        <span class="mono" id="logo-label" style="color:var(--text-muted)">Optional center badge</span>
+                        <span class="mono" id="logo-label" style="color:var(--text-muted)">Optional embedded logo</span>
                     </div>
                 </div>
             </div>
 
-            <!-- RIGHT: LIVE PREVIEW & EXPORT -->
+            <!-- RIGHT: LIVE PREVIEW & SAVE -->
             <div class="card preview-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-                    <h2 style="font-family:var(--font-display); font-size:17px;">Live Preview</h2>
-                    <span class="mono" id="qr-dims" style="color:var(--accent)">512×512 · ECC H</span>
+                    <h2 style="font-family:var(--font-display); font-size:17px;">Live Styled Preview</h2>
+                    <span class="mono" id="mode-badge" style="color:var(--accent)">DYNAMIC</span>
                 </div>
 
                 <div class="qr-stage">
-                    <canvas id="qr-canvas" width="512" height="512"></canvas>
+                    <div id="qr-preview-box"></div>
                 </div>
 
-                <div class="payload-preview" id="payload-out">https://runsonpotato.dev</div>
+                <div class="encoded-box" id="encoded-box">Preview encodes destination until saved as /r/&lt;slug&gt;</div>
 
                 <div class="btn-grid">
-                    <button type="button" class="btn btn-primary" id="dl-png">Download PNG ↓</button>
+                    <button type="button" class="btn btn-primary btn-full" id="save-btn">Save &amp; Track on Potato DB →</button>
+                    <button type="button" class="btn" id="dl-png">Download PNG ↓</button>
                     <button type="button" class="btn" id="dl-svg">Download SVG ↓</button>
-                    <button type="button" class="btn btn-full" id="copy-png">Copy QR Image to Clipboard</button>
                 </div>
             </div>
         </div>
 
-        <div class="history-section" id="history-wrap" style="display:none;">
-            <span class="field-label">Recent Exports (Saved Locally)</span>
-            <div class="history-list" id="history-list"></div>
-        </div>
-
         <footer>
-            <span>100% browser-rendered QR generation · Nothing uploaded to server</span>
+            <span>QRGen Dynamic Engine · SQLite + FastAPI on Samsung S22 Ultra</span>
             <span class="mono">qrgen.runsonpotato.dev</span>
         </footer>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite">Done</div>
 
-    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <script>
     (function () {
         var root = document.documentElement;
@@ -655,193 +554,133 @@
             syncTheme();
         });
 
-        var pb = document.getElementById('scroll-progress');
-        function updProg() {
-            var m = document.documentElement.scrollHeight - window.innerHeight;
-            pb.style.transform = 'scaleX(' + (m > 0 ? Math.min(1, Math.max(0, window.scrollY / m)) : 0).toFixed(4) + ')';
-        }
-        window.addEventListener('scroll', updProg, { passive: true });
-        updProg();
+        var isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+        var dashUrl = isLocal ? '/qrgen/dashboard' : '/dashboard';
+        var creatorUrl = isLocal ? '/qrgen/' : '/';
+        document.getElementById('edit-cancel').href = creatorUrl;
 
         var toastEl = document.getElementById('toast'), toastTimer = null;
         function toast(msg) {
             toastEl.textContent = msg;
             toastEl.classList.add('show');
             clearTimeout(toastTimer);
-            toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
+            toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2400);
         }
 
-        /* Mode Switcher with Sliding Pill */
-        var activeMode = 'url';
+        var mode = 'dynamic';
+        var editId = null;
+        var savedEncodedValue = null;
+        var logoDataUrl = '';
+        var qrInstance = null;
+
         var modeBar = document.getElementById('mode-bar');
         var modeSlider = document.getElementById('mode-slider');
         var modeBtns = document.querySelectorAll('.mode-btn');
-        function moveModeSlider(btn) {
+
+        function moveSlider(btn) {
             if (!btn || !modeSlider) return;
-            if (modeBar.offsetHeight > btn.offsetHeight + 16) { modeSlider.style.opacity = '0'; return; }
             modeSlider.style.width = btn.offsetWidth + 'px';
             modeSlider.style.transform = 'translateX(' + (btn.offsetLeft - 3) + 'px)';
             modeSlider.style.opacity = '1';
         }
+        function setMode(m) {
+            mode = m;
+            modeBtns.forEach(function (x) {
+                var on = x.getAttribute('data-mode') === m;
+                x.classList.toggle('active', on);
+                if (on) moveSlider(x);
+            });
+            document.getElementById('slug-wrap').style.opacity = (m === 'dynamic' && !editId) ? '1' : '0.45';
+            document.getElementById('qr-slug').disabled = (m !== 'dynamic' || !!editId);
+            document.getElementById('mode-badge').textContent = m.toUpperCase();
+            renderQR();
+        }
         modeBtns.forEach(function (b) {
             b.addEventListener('click', function () {
-                activeMode = b.getAttribute('data-mode');
-                modeBtns.forEach(function (x) { x.classList.toggle('active', x === b); });
-                document.querySelectorAll('.mode-panel').forEach(function (p) { p.classList.toggle('active', p.id === 'panel-' + activeMode); });
-                moveModeSlider(b);
-                renderQR();
+                if (editId) return;
+                setMode(b.getAttribute('data-mode'));
             });
         });
-        window.addEventListener('resize', function () { moveModeSlider(document.querySelector('.mode-btn.active')); });
-        setTimeout(function () { moveModeSlider(document.querySelector('.mode-btn.active')); }, 60);
+        window.addEventListener('resize', function () { moveSlider(document.querySelector('.mode-btn.active')); });
+        setTimeout(function () { moveSlider(document.querySelector('.mode-btn.active')); }, 60);
 
-        var logoImg = null;
-        var canvas = document.getElementById('qr-canvas');
-        var ctx = canvas.getContext('2d');
-
-        function buildPayload() {
-            if (activeMode === 'url') return document.getElementById('qr-text').value.trim() || 'https://runsonpotato.dev';
-            if (activeMode === 'wifi') {
-                var ssid = document.getElementById('wifi-ssid').value.trim();
-                var pass = document.getElementById('wifi-pass').value;
-                var enc = document.getElementById('wifi-enc').value;
-                return 'WIFI:T:' + enc + ';S:' + ssid + ';P:' + (enc === 'nopass' ? '' : pass) + ';;';
-            }
-            if (activeMode === 'vcard') {
-                var n = document.getElementById('vc-name').value.trim() || 'Ravishanker Bahalu';
-                var org = document.getElementById('vc-org').value.trim();
-                var em = document.getElementById('vc-email').value.trim();
-                var url = document.getElementById('vc-url').value.trim();
-                return ['BEGIN:VCARD', 'VERSION:3.0', 'FN:' + n, org ? 'TITLE:' + org : '', em ? 'EMAIL:' + em : '', url ? 'URL:' + url : '', 'END:VCARD'].filter(Boolean).join('\n');
-            }
-            var to = document.getElementById('em-to').value.trim() || 'ravibahalu@gmail.com';
-            var sub = document.getElementById('em-sub').value.trim();
-            var body = document.getElementById('em-body').value.trim();
-            var params = [];
-            if (sub) params.push('subject=' + encodeURIComponent(sub));
-            if (body) params.push('body=' + encodeURIComponent(body));
-            return 'mailto:' + to + (params.length ? '?' + params.join('&') : '');
+        function readStyleConfig() {
+            return {
+                dotType: document.getElementById('dotType').value,
+                gradientType: document.getElementById('gradientType').value,
+                dotColor1: document.getElementById('dotColor1').value,
+                dotColor2: document.getElementById('dotColor2').value,
+                cornerSqType: document.getElementById('cornerSqType').value,
+                cornerDotType: document.getElementById('cornerDotType').value,
+                cornerColor: document.getElementById('cornerColor').value,
+                bgColor: document.getElementById('bgColor').value,
+                logoDataUrl: logoDataUrl || undefined
+            };
         }
 
-        var lastQR = null;
+        function getPreviewData() {
+            if (savedEncodedValue) return savedEncodedValue;
+            var target = document.getElementById('qr-target').value.trim() || 'https://runsonpotato.dev';
+            if (mode === 'dynamic') {
+                var sl = document.getElementById('qr-slug').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+                if (sl) return location.origin + '/r/' + sl;
+            }
+            return target;
+        }
+
+        function buildOptions(size) {
+            var c = readStyleConfig();
+            ['dotColor1', 'dotColor2', 'cornerColor', 'bgColor'].forEach(function (id) {
+                document.getElementById(id + '-hex').textContent = c[id].toUpperCase();
+            });
+            var dotsOptions = { type: c.dotType };
+            if (c.gradientType && c.gradientType !== 'none') {
+                dotsOptions.gradient = {
+                    type: c.gradientType,
+                    rotation: 0.78,
+                    colorStops: [
+                        { offset: 0, color: c.dotColor1 },
+                        { offset: 1, color: c.dotColor2 }
+                    ]
+                };
+            } else {
+                dotsOptions.color = c.dotColor1;
+            }
+            return {
+                width: size,
+                height: size,
+                type: 'svg',
+                data: getPreviewData(),
+                image: c.logoDataUrl || undefined,
+                qrOptions: { errorCorrectionLevel: c.logoDataUrl ? 'H' : 'Q' },
+                dotsOptions: dotsOptions,
+                cornersSquareOptions: { type: c.cornerSqType, color: c.cornerColor },
+                cornersDotOptions: { type: c.cornerDotType, color: c.cornerColor },
+                backgroundOptions: { color: c.bgColor },
+                imageOptions: { crossOrigin: 'anonymous', margin: 4, hideBackgroundDots: true }
+            };
+        }
+
         function renderQR() {
-            if (typeof window.qrcode !== 'function') return;
-            var payload = buildPayload();
-            var ec = document.getElementById('ec-level').value;
-            var size = parseInt(document.getElementById('qr-size').value, 10) || 512;
-            var fg = document.getElementById('fg-color').value;
-            var bg = document.getElementById('bg-color').value;
-            var transparent = document.getElementById('bg-transparent').checked;
-
-            document.getElementById('fg-hex').textContent = fg.toUpperCase();
-            document.getElementById('bg-hex').textContent = transparent ? 'TRANSPARENT' : bg.toUpperCase();
-            document.getElementById('qr-dims').textContent = size + '×' + size + ' · ECC ' + ec;
-            document.getElementById('payload-out').textContent = payload;
-
-            var qr = window.qrcode(0, ec);
-            qr.addData(payload);
-            qr.make();
-            lastQR = qr;
-
-            var count = qr.getModuleCount();
-            var margin = 4;
-            var totalMods = count + margin * 2;
-            var cell = size / totalMods;
-
-            canvas.width = size;
-            canvas.height = size;
-            ctx.clearRect(0, 0, size, size);
-            if (!transparent) {
-                ctx.fillStyle = bg;
-                ctx.fillRect(0, 0, size, size);
-            }
-            ctx.fillStyle = fg;
-            for (var r = 0; r < count; r++) {
-                for (var c = 0; c < count; c++) {
-                    if (qr.isDark(r, c)) {
-                        ctx.fillRect(Math.floor((c + margin) * cell), Math.floor((r + margin) * cell), Math.ceil(cell), Math.ceil(cell));
-                    }
-                }
-            }
-
-            if (logoImg) {
-                var box = Math.round(size * 0.22);
-                var pad = Math.round(box * 0.14);
-                var x = Math.round((size - box) / 2);
-                var y = Math.round((size - box) / 2);
-                ctx.fillStyle = transparent ? '#FFFFFF' : bg;
-                ctx.beginPath();
-                ctx.roundRect(x - pad, y - pad, box + pad * 2, box + pad * 2, Math.round(box * 0.22));
-                ctx.fill();
-                ctx.drawImage(logoImg, x, y, box, box);
+            if (typeof QRCodeStyling === 'undefined') return;
+            var box = document.getElementById('qr-preview-box');
+            var opts = buildOptions(248);
+            document.getElementById('encoded-box').textContent = 'Encoded: ' + opts.data;
+            if (!qrInstance) {
+                qrInstance = new QRCodeStyling(opts);
+                box.innerHTML = '';
+                qrInstance.append(box);
+            } else {
+                qrInstance.update(opts);
             }
         }
 
-        function buildSVG() {
-            if (!lastQR) return '';
-            var count = lastQR.getModuleCount();
-            var margin = 4;
-            var total = count + margin * 2;
-            var fg = document.getElementById('fg-color').value;
-            var bg = document.getElementById('bg-color').value;
-            var transparent = document.getElementById('bg-transparent').checked;
-            var rects = [];
-            for (var r = 0; r < count; r++) {
-                for (var c = 0; c < count; c++) {
-                    if (lastQR.isDark(r, c)) rects.push('<rect x="' + (c + margin) + '" y="' + (r + margin) + '" width="1" height="1"/>');
-                }
-            }
-            return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total + ' ' + total + '" shape-rendering="crispEdges">' +
-                (transparent ? '' : '<rect width="100%" height="100%" fill="' + bg + '"/>') +
-                '<g fill="' + fg + '">' + rects.join('') + '</g></svg>';
-        }
-
-        /* History */
-        function saveHistory(payload) {
-            try {
-                var list = JSON.parse(localStorage.getItem('qrgen-hist') || '[]').filter(function (x) { return x !== payload; });
-                list.unshift(payload);
-                localStorage.setItem('qrgen-hist', JSON.stringify(list.slice(0, 6)));
-                drawHistory();
-            } catch (e) {}
-        }
-        function drawHistory() {
-            try {
-                var list = JSON.parse(localStorage.getItem('qrgen-hist') || '[]');
-                var wrap = document.getElementById('history-wrap');
-                var el = document.getElementById('history-list');
-                if (!list.length) { wrap.style.display = 'none'; return; }
-                wrap.style.display = 'block';
-                el.innerHTML = '';
-                list.forEach(function (txt) {
-                    var b = document.createElement('button');
-                    b.type = 'button';
-                    b.className = 'hist-chip';
-                    b.textContent = txt;
-                    b.addEventListener('click', function () {
-                        document.querySelector('[data-mode="url"]').click();
-                        document.getElementById('qr-text').value = txt;
-                        renderQR();
-                    });
-                    el.appendChild(b);
-                });
-            } catch (e) {}
-        }
-
-        /* Listeners */
-        document.querySelectorAll('.input, #fg-color, #bg-color, #bg-transparent').forEach(function (el) {
+        document.querySelectorAll('.input, input[type="color"]').forEach(function (el) {
             el.addEventListener('input', renderQR);
             el.addEventListener('change', renderQR);
         });
-        document.querySelectorAll('.preset-chip').forEach(function (c) {
-            c.addEventListener('click', function () {
-                document.getElementById('fg-color').value = c.getAttribute('data-fg');
-                document.getElementById('bg-color').value = c.getAttribute('data-bg');
-                document.getElementById('bg-transparent').checked = false;
-                renderQR();
-            });
-        });
 
+        /* Logo upload (resized cleanly to <=160px PNG so SQLite payload stays tiny) */
         var logoFile = document.getElementById('logo-file');
         document.getElementById('logo-btn').addEventListener('click', function () { logoFile.click(); });
         logoFile.addEventListener('change', function () {
@@ -851,7 +690,13 @@
             reader.onload = function (ev) {
                 var img = new Image();
                 img.onload = function () {
-                    logoImg = img;
+                    var maxDim = 160;
+                    var scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                    var c = document.createElement('canvas');
+                    c.width = Math.max(1, Math.round(img.width * scale));
+                    c.height = Math.max(1, Math.round(img.height * scale));
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    logoDataUrl = c.toDataURL('image/png');
                     document.getElementById('logo-label').textContent = f.name;
                     document.getElementById('logo-clear').style.display = 'inline-flex';
                     renderQR();
@@ -861,41 +706,101 @@
             reader.readAsDataURL(f);
         });
         document.getElementById('logo-clear').addEventListener('click', function () {
-            logoImg = null;
+            logoDataUrl = '';
             logoFile.value = '';
-            document.getElementById('logo-label').textContent = 'Optional center badge';
+            document.getElementById('logo-label').textContent = 'Optional embedded logo';
             this.style.display = 'none';
             renderQR();
         });
 
+        /* Save / Update to SQLite */
+        document.getElementById('save-btn').addEventListener('click', async function () {
+            var title = document.getElementById('qr-title').value.trim();
+            var target = document.getElementById('qr-target').value.trim();
+            if (!title || !target) { toast('Title and destination are required'); return; }
+
+            var btn = this;
+            btn.disabled = true;
+            try {
+                var res, data;
+                if (editId) {
+                    res = await fetch('/api/qrs/' + editId, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ title: title, target_data: target, style_config: readStyleConfig() })
+                    });
+                } else {
+                    res = await fetch('/api/qrs', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            title: title,
+                            mode: mode,
+                            target_data: target,
+                            slug: document.getElementById('qr-slug').value.trim(),
+                            style_config: readStyleConfig()
+                        })
+                    });
+                }
+                data = await res.json();
+                if (!res.ok) { toast(data.detail || 'Save failed'); return; }
+                savedEncodedValue = data.encoded_value;
+                renderQR();
+                toast(editId ? 'Updated QR style & destination ✓' : 'Saved! Short link ready ✓');
+                setTimeout(function () { location.href = dashUrl; }, 850);
+            } catch (e) {
+                toast('Network error saving QR');
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
         document.getElementById('dl-png').addEventListener('click', function () {
-            var a = document.createElement('a');
-            a.download = 'qrgen-runsonpotato.png';
-            a.href = canvas.toDataURL('image/png');
-            a.click();
-            saveHistory(buildPayload());
+            new QRCodeStyling(buildOptions(768)).download({ name: (document.getElementById('qr-slug').value.trim() || 'qrgen-potato'), extension: 'png' });
             toast('Downloaded PNG ✓');
         });
         document.getElementById('dl-svg').addEventListener('click', function () {
-            var blob = new Blob([buildSVG()], { type: 'image/svg+xml' });
-            var a = document.createElement('a');
-            a.download = 'qrgen-runsonpotato.svg';
-            a.href = URL.createObjectURL(blob);
-            a.click();
-            saveHistory(buildPayload());
+            new QRCodeStyling(buildOptions(768)).download({ name: (document.getElementById('qr-slug').value.trim() || 'qrgen-potato'), extension: 'svg' });
             toast('Downloaded SVG ✓');
         });
-        document.getElementById('copy-png').addEventListener('click', function () {
-            if (!navigator.clipboard || !window.ClipboardItem) { toast('Clipboard image copy not supported in this browser'); return; }
-            canvas.toBlob(function (blob) {
-                navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-                    .then(function () { saveHistory(buildPayload()); toast('Copied QR PNG to clipboard ✓'); })
-                    .catch(function () { toast('Could not copy image'); });
-            });
-        });
 
-        drawHistory();
-        renderQR();
+        /* Load existing QR if ?edit=<id> */
+        var editParam = new URLSearchParams(location.search).get('edit');
+        if (editParam) {
+            fetch('/api/qrs/' + encodeURIComponent(editParam))
+                .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+                .then(function (item) {
+                    editId = item.id;
+                    savedEncodedValue = item.encoded_value;
+                    document.getElementById('qr-title').value = item.title;
+                    document.getElementById('qr-target').value = item.target_data;
+                    document.getElementById('qr-slug').value = item.slug;
+                    setMode(item.mode);
+
+                    var c = item.style_config || {};
+                    if (c.dotType) document.getElementById('dotType').value = c.dotType;
+                    if (c.gradientType) document.getElementById('gradientType').value = c.gradientType;
+                    if (c.dotColor1) document.getElementById('dotColor1').value = c.dotColor1;
+                    if (c.dotColor2) document.getElementById('dotColor2').value = c.dotColor2;
+                    if (c.cornerSqType) document.getElementById('cornerSqType').value = c.cornerSqType;
+                    if (c.cornerDotType) document.getElementById('cornerDotType').value = c.cornerDotType;
+                    if (c.cornerColor) document.getElementById('cornerColor').value = c.cornerColor;
+                    if (c.bgColor) document.getElementById('bgColor').value = c.bgColor;
+                    if (c.logoDataUrl) {
+                        logoDataUrl = c.logoDataUrl;
+                        document.getElementById('logo-label').textContent = 'Saved logo loaded';
+                        document.getElementById('logo-clear').style.display = 'inline-flex';
+                    }
+
+                    document.getElementById('edit-banner-text').textContent = 'Editing #' + item.id + ' (' + item.slug + ')';
+                    document.getElementById('edit-banner').classList.add('show');
+                    document.getElementById('save-btn').textContent = 'Update Saved QR ✓';
+                    renderQR();
+                })
+                .catch(function () { renderQR(); });
+        } else {
+            renderQR();
+        }
     })();
     </script>
 </body>

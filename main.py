@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 import asyncio
@@ -10,7 +10,9 @@ import json
 import math
 import os
 import re
+import secrets
 import sqlite3
+import string
 import time
 import urllib.request
 import psutil
@@ -26,8 +28,6 @@ if os.path.isdir(os.path.join("sites", "rvis")):
     app.mount("/rvis", StaticFiles(directory=os.path.join("sites", "rvis"), html=True), name="rvis_site")
 if os.path.isdir(os.path.join("sites", "rag")):
     app.mount("/rag", StaticFiles(directory=os.path.join("sites", "rag"), html=True), name="rag_site")
-if os.path.isdir(os.path.join("sites", "qrgen")):
-    app.mount("/qrgen", StaticFiles(directory=os.path.join("sites", "qrgen"), html=True), name="qrgen_site")
 templates = Jinja2Templates(directory="templates")
 
 
@@ -190,6 +190,32 @@ def init_db():
                 message TEXT NOT NULL,
                 is_private INTEGER DEFAULT 0,
                 created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS qr_codes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                slug TEXT UNIQUE NOT NULL,
+                mode TEXT NOT NULL DEFAULT 'dynamic',
+                target_data TEXT NOT NULL,
+                style_config TEXT NOT NULL DEFAULT '{}',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS qr_scans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                qr_id INTEGER NOT NULL,
+                scanned_at TEXT NOT NULL,
+                os_name TEXT NOT NULL DEFAULT 'Other',
+                country TEXT NOT NULL DEFAULT 'Unknown',
+                FOREIGN KEY (qr_id) REFERENCES qr_codes(id) ON DELETE CASCADE
             )
             """
         )
@@ -1013,3 +1039,299 @@ async def post_guestbook(body: GuestbookInput, request: Request):
         "is_private": body.is_private,
         "created_at": created_at,
     }
+
+
+# -------------------------------------------------------------
+# 5. QRGEN DYNAMIC QR ENGINE, /r/{slug} REDIRECT & ANALYTICS
+# -------------------------------------------------------------
+def _qr_base_url(request: Request) -> str:
+    host_raw = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+    if host_raw.lower().startswith("qrgen."):
+        return f"{proto}://{host_raw}"
+    if host_raw.startswith(("127.0.0.1", "localhost")):
+        return f"http://{host_raw}"
+    return "https://qrgen.runsonpotato.dev"
+
+
+def _detect_os(ua: str) -> str:
+    u = (ua or "").lower()
+    if "iphone" in u or "ipad" in u or "ios" in u:
+        return "iOS"
+    if "android" in u:
+        return "Android"
+    if "windows" in u:
+        return "Windows"
+    if "mac os" in u or "macintosh" in u:
+        return "macOS"
+    if "linux" in u:
+        return "Linux"
+    return "Other"
+
+
+def _generate_slug(conn: sqlite3.Connection, length: int = 6) -> str:
+    alphabet = string.ascii_lowercase + string.digits
+    for _ in range(20):
+        cand = "".join(secrets.choice(alphabet) for _ in range(length))
+        exists = conn.execute("SELECT 1 FROM qr_codes WHERE slug = ?", (cand,)).fetchone()
+        if not exists:
+            return cand
+    return secrets.token_hex(4)
+
+
+def _serialize_qr(row: sqlite3.Row, base_url: str, total_scans: int) -> dict:
+    try:
+        style = json.loads(row["style_config"] or "{}")
+    except Exception:
+        style = {}
+    mode = row["mode"]
+    slug = row["slug"]
+    target = row["target_data"]
+    encoded = f"{base_url}/r/{slug}" if mode == "dynamic" else target
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "slug": slug,
+        "mode": mode,
+        "target_data": target,
+        "encoded_value": encoded,
+        "style_config": style,
+        "is_active": bool(row["is_active"]),
+        "total_scans": total_scans,
+        "created_at": row["created_at"],
+    }
+
+
+class QRCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=120)
+    mode: str = Field("dynamic", pattern="^(dynamic|static)$")
+    target_data: str = Field(..., min_length=1, max_length=2000)
+    slug: str = Field("", max_length=40)
+    style_config: dict = Field(default_factory=dict)
+
+
+class QRUpdate(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=120)
+    target_data: str | None = Field(None, min_length=1, max_length=2000)
+    is_active: bool | None = None
+    style_config: dict | None = None
+
+
+@app.get("/qrgen", response_class=HTMLResponse)
+@app.get("/qrgen/", response_class=HTMLResponse)
+async def qrgen_page():
+    return FileResponse(os.path.join("sites", "qrgen", "index.html"))
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+@app.get("/qrgen/dashboard", response_class=HTMLResponse)
+async def qrgen_dashboard():
+    return FileResponse(os.path.join("sites", "qrgen", "dashboard.html"))
+
+
+@app.get("/r/{slug}")
+async def qr_redirect(slug: str, request: Request):
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute("SELECT id, title, target_data, is_active FROM qr_codes WHERE slug = ?", (slug,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="QR code not found.")
+        if not row["is_active"]:
+            return HTMLResponse(
+                """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR Paused // QRGEN</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#06080C;color:#F1F5F9;font-family:Inter,system-ui,sans-serif;padding:24px}.box{max-width:420px;background:#0D1117;border:1px solid #1E2736;border-radius:18px;padding:28px;text-align:center}h1{font-size:20px;margin:0 0 8px}p{color:#94A3B8;font-size:14px;margin:0}</style></head><body><div class="box"><h1>QR Code Paused</h1><p>This dynamic QR link is currently paused by its owner on runsonpotato.dev.</p></div></body></html>""",
+                status_code=410,
+            )
+
+        target = row["target_data"].strip()
+        if not re.match(r"^https?://", target, re.I):
+            raise HTTPException(status_code=400, detail="Dynamic QR destination must start with http:// or https://")
+
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        os_name = _detect_os(request.headers.get("user-agent", ""))
+        country = (request.headers.get("cf-ipcountry") or "Local").strip().upper()[:8]
+        conn.execute(
+            "INSERT INTO qr_scans (qr_id, scanned_at, os_name, country) VALUES (?, ?, ?, ?)",
+            (row["id"], now_iso, os_name, country),
+        )
+        conn.commit()
+        return RedirectResponse(url=target, status_code=302)
+    finally:
+        conn.close()
+
+
+@app.get("/api/qrs")
+async def list_qrs(request: Request):
+    base_url = _qr_base_url(request)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            """
+            SELECT q.*, COUNT(s.id) AS scan_count
+            FROM qr_codes q
+            LEFT JOIN qr_scans s ON s.qr_id = q.id
+            GROUP BY q.id
+            ORDER BY q.id DESC
+            """
+        ).fetchall()
+        return {
+            "base_url": base_url,
+            "items": [_serialize_qr(r, base_url, int(r["scan_count"] or 0)) for r in rows],
+        }
+    finally:
+        conn.close()
+
+
+@app.get("/api/qrs/{qr_id}")
+async def get_qr(qr_id: int, request: Request):
+    base_url = _qr_base_url(request)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute(
+            """
+            SELECT q.*, COUNT(s.id) AS scan_count
+            FROM qr_codes q
+            LEFT JOIN qr_scans s ON s.qr_id = q.id
+            WHERE q.id = ?
+            GROUP BY q.id
+            """,
+            (qr_id,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="QR not found")
+        return _serialize_qr(row, base_url, int(row["scan_count"] or 0))
+    finally:
+        conn.close()
+
+
+@app.post("/api/qrs")
+async def create_qr(body: QRCreate, request: Request):
+    base_url = _qr_base_url(request)
+    target = body.target_data.strip()
+    if body.mode == "dynamic" and not re.match(r"^https?://", target, re.I):
+        target = "https://" + target
+
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        raw_slug = re.sub(r"[^a-z0-9_-]+", "", body.slug.strip().lower())
+        slug = raw_slug or _generate_slug(conn)
+        if conn.execute("SELECT 1 FROM qr_codes WHERE slug = ?", (slug,)).fetchone():
+            raise HTTPException(status_code=409, detail="That short slug is already taken.")
+
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        style_json = json.dumps(body.style_config or {})
+        if len(style_json) > 200_000:
+            raise HTTPException(status_code=413, detail="Embedded logo image is too large (keep under ~120KB).")
+
+        cur = conn.execute(
+            "INSERT INTO qr_codes (title, slug, mode, target_data, style_config, is_active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)",
+            (body.title.strip(), slug, body.mode, target, style_json, now_iso),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM qr_codes WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return _serialize_qr(row, base_url, 0)
+    finally:
+        conn.close()
+
+
+@app.patch("/api/qrs/{qr_id}")
+async def update_qr(qr_id: int, body: QRUpdate, request: Request):
+    base_url = _qr_base_url(request)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute("SELECT * FROM qr_codes WHERE id = ?", (qr_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="QR not found")
+
+        new_title = body.title.strip() if body.title is not None else row["title"]
+        new_target = body.target_data.strip() if body.target_data is not None else row["target_data"]
+        if row["mode"] == "dynamic" and new_target and not re.match(r"^https?://", new_target, re.I):
+            new_target = "https://" + new_target
+        new_active = (1 if body.is_active else 0) if body.is_active is not None else row["is_active"]
+        if body.style_config is not None:
+            new_style = json.dumps(body.style_config)
+            if len(new_style) > 200_000:
+                raise HTTPException(status_code=413, detail="Embedded logo image is too large (keep under ~120KB).")
+        else:
+            new_style = row["style_config"]
+
+        conn.execute(
+            "UPDATE qr_codes SET title = ?, target_data = ?, is_active = ?, style_config = ? WHERE id = ?",
+            (new_title, new_target, new_active, new_style, qr_id),
+        )
+        conn.commit()
+        updated = conn.execute(
+            """
+            SELECT q.*, COUNT(s.id) AS scan_count
+            FROM qr_codes q
+            LEFT JOIN qr_scans s ON s.qr_id = q.id
+            WHERE q.id = ?
+            GROUP BY q.id
+            """,
+            (qr_id,),
+        ).fetchone()
+        return _serialize_qr(updated, base_url, int(updated["scan_count"] or 0))
+    finally:
+        conn.close()
+
+
+@app.delete("/api/qrs/{qr_id}")
+async def delete_qr(qr_id: int):
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute("DELETE FROM qr_scans WHERE qr_id = ?", (qr_id,))
+        cur = conn.execute("DELETE FROM qr_codes WHERE id = ?", (qr_id,))
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="QR not found")
+        return {"ok": True, "deleted_id": qr_id}
+    finally:
+        conn.close()
+
+
+@app.get("/api/analytics/overview")
+async def qr_analytics_overview(qr_id: int | None = None):
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        days = [(today - datetime.timedelta(days=i)).isoformat() for i in range(13, -1, -1)]
+        since = days[0]
+
+        if qr_id is not None:
+            day_rows = conn.execute(
+                "SELECT substr(scanned_at, 1, 10) AS day, COUNT(*) AS cnt FROM qr_scans WHERE qr_id = ? AND substr(scanned_at, 1, 10) >= ? GROUP BY day",
+                (qr_id, since),
+            ).fetchall()
+            os_rows = conn.execute(
+                "SELECT os_name AS label, COUNT(*) AS count FROM qr_scans WHERE qr_id = ? GROUP BY os_name ORDER BY count DESC",
+                (qr_id,),
+            ).fetchall()
+            country_rows = conn.execute(
+                "SELECT country AS label, COUNT(*) AS count FROM qr_scans WHERE qr_id = ? GROUP BY country ORDER BY count DESC",
+                (qr_id,),
+            ).fetchall()
+        else:
+            day_rows = conn.execute(
+                "SELECT substr(scanned_at, 1, 10) AS day, COUNT(*) AS cnt FROM qr_scans WHERE substr(scanned_at, 1, 10) >= ? GROUP BY day",
+                (since,),
+            ).fetchall()
+            os_rows = conn.execute(
+                "SELECT os_name AS label, COUNT(*) AS count FROM qr_scans GROUP BY os_name ORDER BY count DESC"
+            ).fetchall()
+            country_rows = conn.execute(
+                "SELECT country AS label, COUNT(*) AS count FROM qr_scans GROUP BY country ORDER BY count DESC"
+            ).fetchall()
+
+        day_map = {r["day"]: int(r["cnt"]) for r in day_rows}
+        return {
+            "timeline": [{"day": d[5:], "count": day_map.get(d, 0)} for d in days],
+            "os": [dict(r) for r in os_rows],
+            "countries": [dict(r) for r in country_rows],
+        }
+    finally:
+        conn.close()

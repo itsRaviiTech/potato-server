@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Dashboard // QRGEN — runsonpotato.dev</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306080C'/%3E%3Crect x='7' y='7' width='7' height='7' rx='1.5' stroke='%2310B981' stroke-width='2' fill='none'/%3E%3Crect x='18' y='7' width='7' height='7' rx='1.5' stroke='%2310B981' stroke-width='2' fill='none'/%3E%3Crect x='7' y='18' width='7' height='7' rx='1.5' stroke='%2310B981' stroke-width='2' fill='none'/%3E%3Crect x='18' y='18' width='3' height='3' fill='%2310B981'/%3E%3Crect x='22' y='22' width='3' height='3' fill='%23F59E0B'/%3E%3C/svg%3E">
+    <script>
+        (function () {
+            try {
+                if (localStorage.getItem('potato-v3-theme') === 'light') document.documentElement.setAttribute('data-theme', 'light');
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/qr-code-styling@1.9.2/lib/qr-code-styling.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <style>
+        :root, [data-theme="dark"] {
+            --bg: #06080C;
+            --surface: #0D1117;
+            --surface-2: #141A23;
+            --border: #1E2736;
+            --border-strong: #2F3D54;
+            --text: #F1F5F9;
+            --text-secondary: #94A3B8;
+            --text-muted: #64748B;
+            --accent: #10B981;
+            --accent-2: #F59E0B;
+            --accent-soft: rgba(16, 185, 129, 0.11);
+            --accent-border: rgba(16, 185, 129, 0.32);
+            --danger: #F87171;
+            --danger-border: rgba(248, 113, 113, 0.35);
+            --nav-bg: rgba(6, 8, 12, 0.88);
+            --grid-line: #1B2331;
+            --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+            --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+            --font-display: 'Space Grotesk', 'Inter', sans-serif;
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+        }
+
+        [data-theme="light"] {
+            --bg: #F5F7F6;
+            --surface: #FFFFFF;
+            --surface-2: #EEF2F0;
+            --border: #DCE3DF;
+            --border-strong: #BCC9C2;
+            --text: #0F172A;
+            --text-secondary: #475569;
+            --text-muted: #64748B;
+            --accent: #059669;
+            --accent-2: #D97706;
+            --accent-soft: rgba(5, 150, 105, 0.09);
+            --accent-border: rgba(5, 150, 105, 0.28);
+            --danger: #DC2626;
+            --danger-border: rgba(220, 38, 38, 0.3);
+            --nav-bg: rgba(245, 247, 246, 0.9);
+            --grid-line: #E2E8F0;
+            --shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body {
+            background-color: var(--bg);
+            background-image:
+                radial-gradient(ellipse 80% 40% at 50% -10%, rgba(16, 185, 129, 0.11), transparent 70%),
+                radial-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+            background-size: 100% 100%, 24px 24px;
+            color: var(--text);
+            font-family: var(--font-sans);
+            padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
+            overflow-x: clip;
+            -webkit-font-smoothing: antialiased;
+        }
+        a { color: inherit; text-decoration: none; }
+
+        header {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background: var(--nav-bg);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--border);
+        }
+        .header-inner {
+            max-width: 1180px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding: 11px 20px;
+        }
+        .brand {
+            font-family: var(--font-mono);
+            font-weight: 700;
+            font-size: 13px;
+            letter-spacing: 0.06em;
+            white-space: nowrap;
+        }
+        .brand span { color: var(--accent); }
+        .header-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+        .btn {
+            background: var(--surface-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+            min-height: 36px;
+            padding: 6px 13px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 12.5px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            white-space: nowrap;
+            transition: border-color 0.18s, transform 0.18s var(--ease-out);
+        }
+        .btn:hover { border-color: var(--accent); }
+        .btn:active { transform: scale(0.96); }
+        .btn-primary {
+            background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+            color: #03130D;
+            border-color: rgba(52, 211, 153, 0.45);
+        }
+        .btn-danger { color: var(--danger); border-color: var(--danger-border); }
+        .btn-danger:hover { border-color: var(--danger); }
+        select.filter-select { max-width: 165px; font-family: var(--font-mono); font-size: 11.5px; }
+
+        .container { max-width: 1180px; margin: 24px auto; padding: 0 20px 24px; }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+        @media (max-width: 760px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 18px;
+            box-shadow: var(--shadow);
+        }
+        .kpi-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-family: var(--font-mono);
+            letter-spacing: 0.06em;
+        }
+        .kpi-val {
+            font-size: 26px;
+            font-weight: 700;
+            margin-top: 6px;
+            font-family: var(--font-display);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1.6fr 1fr;
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+        @media (max-width: 820px) { .charts-grid { grid-template-columns: 1fr; } }
+        .chart-box { position: relative; width: 100%; height: 205px; }
+
+        .qr-list { display: flex; flex-direction: column; gap: 14px; }
+        .qr-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            transition: border-color 0.2s;
+        }
+        .qr-card:hover { border-color: var(--border-strong); }
+        .qr-top { display: flex; gap: 14px; align-items: center; }
+        .thumb {
+            width: 78px;
+            height: 78px;
+            flex-shrink: 0;
+            background: #fff;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border: 1px solid var(--border);
+        }
+        .qr-meta { min-width: 0; flex: 1; }
+        .qr-title {
+            font-family: var(--font-display);
+            font-size: 17px;
+            font-weight: 700;
+            margin-bottom: 6px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .pills-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+        .pill {
+            font-family: var(--font-mono);
+            font-size: 10.5px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            background: var(--surface-2);
+        }
+        .pill-active { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+        .pill-paused { color: var(--danger); border-color: var(--danger-border); }
+        .short-link-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+        }
+        .short-link-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); }
+        .url-edit-row { display: flex; gap: 8px; }
+        input.inline-url {
+            flex: 1;
+            min-width: 0;
+            min-height: 40px;
+            background: var(--bg);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 8px 12px;
+            border-radius: 10px;
+            font-size: 14px;
+            outline: none;
+        }
+        input.inline-url:focus { border-color: var(--accent); }
+        .actions-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+        }
+        @media (max-width: 600px) {
+            .header-inner { padding: 10px 14px; }
+            .container { padding: 0 14px 24px; }
+            .actions-grid { grid-template-columns: repeat(3, 1fr); }
+            input.inline-url { font-size: 16px; }
+        }
+        .toast {
+            position: fixed;
+            bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+            left: 50%;
+            transform: translate(-50%, 16px);
+            opacity: 0;
+            pointer-events: none;
+            background: var(--surface);
+            border: 1px solid var(--accent-border);
+            color: var(--text);
+            padding: 9px 16px;
+            border-radius: 999px;
+            font-family: var(--font-mono);
+            font-size: 12px;
+            box-shadow: var(--shadow);
+            z-index: 999;
+            transition: transform 0.24s var(--ease-out), opacity 0.2s;
+        }
+        .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="header-inner">
+            <a id="home-brand" href="/" class="brand">QRGEN <span>// STATS</span></a>
+            <div class="header-right">
+                <select id="analytics-filter" class="btn filter-select" onchange="loadAnalytics()">
+                    <option value="">All QRs</option>
+                </select>
+                <a id="new-qr-btn" href="/" class="btn btn-primary">+ New QR</a>
+                <button type="button" class="btn" id="theme-toggle" style="font-family:var(--font-mono);font-size:11px;">Light</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="kpi-grid">
+            <div class="card">
+                <div class="kpi-label">Saved QRs</div>
+                <div class="kpi-val" id="kpi-total-qrs">0</div>
+            </div>
+            <div class="card">
+                <div class="kpi-label">Total Scans</div>
+                <div class="kpi-val" id="kpi-total-scans">0</div>
+            </div>
+            <div class="card">
+                <div class="kpi-label">Top OS</div>
+                <div class="kpi-val" id="kpi-top-os">—</div>
+            </div>
+            <div class="card">
+                <div class="kpi-label">Top Country</div>
+                <div class="kpi-val" id="kpi-top-country">—</div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="card">
+                <div class="kpi-label" style="margin-bottom:10px;">Scans (Last 14 Days)</div>
+                <div class="chart-box"><canvas id="timelineChart"></canvas></div>
+            </div>
+            <div class="card">
+                <div class="kpi-label" style="margin-bottom:10px;">Device OS</div>
+                <div class="chart-box"><canvas id="osChart"></canvas></div>
+            </div>
+        </div>
+
+        <div class="kpi-label" style="margin-bottom:12px;">My Saved QR Codes</div>
+        <div class="qr-list" id="qr-list"></div>
+    </main>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        var isLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+        var creatorPath = isLocal ? '/qrgen/' : '/';
+        document.getElementById('new-qr-btn').href = creatorPath;
+        document.getElementById('home-brand').href = creatorPath;
+
+        var root = document.documentElement;
+        var themeBtn = document.getElementById('theme-toggle');
+        function syncTheme() { themeBtn.textContent = root.getAttribute('data-theme') === 'light' ? 'Dark' : 'Light'; }
+        syncTheme();
+        themeBtn.addEventListener('click', function () {
+            var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+            root.setAttribute('data-theme', next);
+            try { localStorage.setItem('potato-v3-theme', next); } catch (e) {}
+            syncTheme();
+            loadAnalytics();
+        });
+
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+
+        let BASE_URL = location.origin;
+        let qrItems = [];
+        let timelineChartInstance = null;
+        let osChartInstance = null;
+        let toastTimer = null;
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+        }
+
+        function copyShortUrl(slug) {
+            const url = `${BASE_URL}/r/${slug}`;
+            navigator.clipboard.writeText(url);
+            showToast('Copied short URL ✓');
+        }
+
+        function buildQRInstance(item, size = 72) {
+            const c = item.style_config || {};
+            const dotsOptions = { type: c.dotType || 'rounded' };
+            if (c.gradientType && c.gradientType !== 'none') {
+                dotsOptions.gradient = {
+                    type: c.gradientType,
+                    rotation: 0.78,
+                    colorStops: [
+                        { offset: 0, color: c.dotColor1 || '#111111' },
+                        { offset: 1, color: c.dotColor2 || '#111111' }
+                    ]
+                };
+            } else {
+                dotsOptions.color = c.dotColor1 || '#111111';
+            }
+
+            return new QRCodeStyling({
+                width: size,
+                height: size,
+                type: 'svg',
+                data: item.encoded_value,
+                image: c.logoDataUrl || undefined,
+                qrOptions: { errorCorrectionLevel: c.logoDataUrl ? 'H' : 'Q' },
+                dotsOptions,
+                cornersSquareOptions: { type: c.cornerSqType || 'extra-rounded', color: c.cornerColor || '#111111' },
+                cornersDotOptions: { type: c.cornerDotType || 'dot', color: c.cornerColor || '#111111' },
+                backgroundOptions: { color: c.bgColor || '#ffffff' },
+                imageOptions: { crossOrigin: 'anonymous', margin: 3, hideBackgroundDots: true }
+            });
+        }
+
+        async function loadQRs() {
+            const res = await fetch('/api/qrs', { cache: 'no-store' });
+            const data = await res.json();
+            if (data.base_url) BASE_URL = data.base_url;
+            qrItems = data.items || [];
+
+            document.getElementById('kpi-total-qrs').textContent = qrItems.length;
+            const totalScans = qrItems.reduce((acc, q) => acc + (q.total_scans || 0), 0);
+            document.getElementById('kpi-total-scans').textContent = totalScans;
+
+            const sel = document.getElementById('analytics-filter');
+            const currentVal = sel.value;
+            sel.innerHTML = '<option value="">All QRs</option>' +
+                qrItems.map(q => `<option value="${q.id}">${esc(q.title)} (${q.total_scans})</option>`).join('');
+            sel.value = currentVal;
+
+            const list = document.getElementById('qr-list');
+            if (qrItems.length === 0) {
+                list.innerHTML = '<div class="card" style="color:var(--text-secondary);">No QR codes saved yet. Click <b>+ New QR</b> to create your first tracked dynamic QR code.</div>';
+                return;
+            }
+
+            list.innerHTML = '';
+            qrItems.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'qr-card';
+                card.innerHTML = `
+                    <div class="qr-top">
+                        <div class="thumb" id="thumb-${item.id}"></div>
+                        <div class="qr-meta">
+                            <div class="qr-title">${esc(item.title)}</div>
+                            <div class="pills-row">
+                                <span class="pill">${esc(item.mode.toUpperCase())}</span>
+                                <span class="pill ${item.is_active ? 'pill-active' : 'pill-paused'}">${item.is_active ? 'ACTIVE' : 'PAUSED'}</span>
+                                <span class="pill" style="color:var(--text);">${item.total_scans} SCANS</span>
+                            </div>
+                            ${item.mode === 'dynamic'
+                                ? `<div class="short-link-row">
+                                     <a class="short-link-text" href="${esc(BASE_URL)}/r/${esc(item.slug)}" target="_blank" rel="noopener">${esc(BASE_URL)}/r/${esc(item.slug)}</a>
+                                     <button class="btn" style="min-height:26px;padding:2px 8px;font-size:11px;" onclick="copyShortUrl('${esc(item.slug)}')">Copy</button>
+                                   </div>`
+                                : ''}
+                        </div>
+                    </div>
+
+                    <div class="url-edit-row">
+                        <input class="inline-url" id="target-${item.id}" value="${esc(item.target_data)}" ${item.mode === 'static' ? 'disabled' : ''} />
+                        ${item.mode === 'dynamic'
+                            ? `<button class="btn btn-primary" onclick="updateTarget(${item.id})">Save</button>`
+                            : ''}
+                    </div>
+
+                    <div class="actions-grid">
+                        <button class="btn" onclick="downloadSaved(${item.id}, 'png')">PNG</button>
+                        <button class="btn" onclick="downloadSaved(${item.id}, 'svg')">SVG</button>
+                        <a class="btn" href="${creatorPath}?edit=${item.id}">Style</a>
+                        ${item.mode === 'dynamic'
+                            ? `<button class="btn" onclick="toggleActive(${item.id}, ${!item.is_active})">${item.is_active ? 'Pause' : 'Resume'}</button>`
+                            : '<div></div>'}
+                        <button class="btn btn-danger" onclick="deleteQR(${item.id})">Delete</button>
+                    </div>
+                `;
+                list.appendChild(card);
+                buildQRInstance(item, 72).append(document.getElementById(`thumb-${item.id}`));
+            });
+        }
+
+        async function updateTarget(id) {
+            const target_data = document.getElementById(`target-${id}`).value;
+            await fetch(`/api/qrs/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ target_data })
+            });
+            showToast('Destination updated ✓');
+            loadQRs();
+        }
+
+        async function toggleActive(id, is_active) {
+            await fetch(`/api/qrs/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ is_active })
+            });
+            showToast(is_active ? 'QR resumed ✓' : 'QR paused');
+            loadQRs();
+        }
+
+        async function deleteQR(id) {
+            if (!confirm('Delete this QR code and its scan history?')) return;
+            await fetch(`/api/qrs/${id}`, { method: 'DELETE' });
+            showToast('Deleted');
+            loadQRs();
+            loadAnalytics();
+        }
+
+        function downloadSaved(id, ext) {
+            const item = qrItems.find(q => q.id === id);
+            if (!item) return;
+            buildQRInstance(item, 768).download({ name: item.slug, extension: ext });
+        }
+
+        async function loadAnalytics() {
+            const qrId = document.getElementById('analytics-filter').value;
+            const url = qrId ? `/api/analytics/overview?qr_id=${qrId}` : '/api/analytics/overview';
+            const res = await fetch(url, { cache: 'no-store' });
+            const data = await res.json();
+
+            document.getElementById('kpi-top-os').textContent = data.os[0]?.label || '—';
+            document.getElementById('kpi-top-country').textContent = data.countries[0]?.label || '—';
+
+            const styles = getComputedStyle(document.documentElement);
+            const gridColor = styles.getPropertyValue('--grid-line').trim() || '#1E2736';
+            const tickColor = styles.getPropertyValue('--text-muted').trim() || '#64748B';
+            const accent = styles.getPropertyValue('--accent').trim() || '#10B981';
+
+            const ctx1 = document.getElementById('timelineChart');
+            if (timelineChartInstance) timelineChartInstance.destroy();
+            timelineChartInstance = new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels: data.timeline.map(d => d.day),
+                    datasets: [{
+                        label: 'Scans',
+                        data: data.timeline.map(d => d.count),
+                        borderColor: accent,
+                        backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                        tension: 0.32,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { color: gridColor }, ticks: { color: tickColor, maxRotation: 0 } },
+                        y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, precision: 0 } }
+                    }
+                }
+            });
+
+            const ctx2 = document.getElementById('osChart');
+            if (osChartInstance) osChartInstance.destroy();
+            osChartInstance = new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: data.os.length ? data.os.map(o => o.label) : ['No Scans Yet'],
+                    datasets: [{
+                        data: data.os.length ? data.os.map(o => o.count) : [1],
+                        backgroundColor: ['#10B981', '#F59E0B', '#38BDF8', '#A78BFA', '#64748B'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'right', labels: { color: tickColor, boxWidth: 12 } } }
+                }
+            });
+        }
+
+        loadQRs();
+        loadAnalytics();
+    </script>
+</body>
+</html>
