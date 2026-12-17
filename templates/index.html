@@ -989,15 +989,22 @@
 
         /* Skills + GitHub + Guestbook */
         .skills-edu { display: grid; grid-template-columns: 1.3fr 0.7fr; gap: 16px; margin-bottom: 20px; }
-        .heatmap-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-        .heatmap { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 11px); grid-auto-columns: 11px; gap: 3px; width: max-content; }
-        .heatmap i { border-radius: 2px; background: var(--hm-0); transition: transform 0.15s; }
+        .heatmap-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+        .heatmap-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+        .heatmap { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 11px); grid-auto-columns: 11px; gap: 3px; width: max-content; min-height: 95px; }
+        .heatmap i { display: block; width: 11px; height: 11px; border-radius: 2px; background: var(--hm-0); transition: transform 0.15s; }
         .heatmap i:hover { transform: scale(1.3); }
         .heatmap i.l1 { background: var(--hm-1); }
         .heatmap i.l2 { background: var(--hm-2); }
         .heatmap i.l3 { background: var(--hm-3); }
         .heatmap i.l4 { background: var(--hm-4); }
         .heatmap i.pad { background: transparent; }
+        .heatmap-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 10px; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); }
+        .heatmap-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--hm-0); }
+        .heatmap-legend i.l1 { background: var(--hm-1); }
+        .heatmap-legend i.l2 { background: var(--hm-2); }
+        .heatmap-legend i.l3 { background: var(--hm-3); }
+        .heatmap-legend i.l4 { background: var(--hm-4); }
 
         .gb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
         .text-input {
@@ -1689,7 +1696,14 @@
                     <span>GitHub Contributions (last year): <b style="color:var(--text)" id="stat-contribs">--</b></span>
                     <span>Public Repos: <b style="color:var(--text)" id="stat-repos">--</b> · Stars: <b style="color:var(--text)" id="stat-stars">--</b></span>
                 </div>
-                <div class="heatmap" id="heatmap"></div>
+                <div class="heatmap-scroll" id="heatmap-scroll">
+                    <div class="heatmap" id="heatmap"></div>
+                </div>
+                <div class="heatmap-legend" aria-hidden="true">
+                    <span>Less</span>
+                    <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>
+                    <span>More</span>
+                </div>
             </div>
         </section>
 
@@ -2602,27 +2616,55 @@
         /* --- 7. GITHUB HEATMAP + STATS --- */
         var USER = 'itsRaviiTech';
         function cached(url) {
-            var k = 'gh:' + url;
+            var k = 'gh2:' + url;
             try { var hit = JSON.parse(localStorage.getItem(k) || 'null'); if (hit && Date.now() - hit.t < 600000) return Promise.resolve(hit.d); } catch (e) {}
             return fetch(url).then(function (r) { if (!r.ok) throw 0; return r.json(); })
                 .then(function (d) { try { localStorage.setItem(k, JSON.stringify({ t: Date.now(), d: d })); } catch (e) {} return d; });
         }
-        cached('https://api.github.com/users/' + USER + '/repos?per_page=100').then(function (repos) {
-            var own = repos.filter(function (r) { return !r.fork; });
-            document.getElementById('stat-repos').textContent = own.length;
-            document.getElementById('stat-stars').textContent = own.reduce(function (n, r) { return n + r.stargazers_count; }, 0);
-        }).catch(function () {});
-        cached('https://github-contributions-api.jogruber.de/v1/' + USER + '?y=last').then(function (data) {
-            var days = data.contributions || [];
-            var total = data.total ? Object.keys(data.total).reduce(function (n, k) { return n + data.total[k]; }, 0) : 0;
-            document.getElementById('stat-contribs').textContent = total;
-            if (!days.length) return;
+        function renderHeatmap(days, total) {
+            if (typeof total === 'number') document.getElementById('stat-contribs').textContent = total;
+            if (!days || !days.length) return false;
             var html = '', pad = new Date(days[0].date + 'T00:00:00').getDay();
             for (var i = 0; i < pad; i++) html += '<i class="pad"></i>';
-            days.forEach(function (d) { html += '<i class="l' + d.level + '" title="' + d.count + ' contributions on ' + d.date + '"></i>'; });
+            days.forEach(function (d) {
+                var lvl = Number(d.level || 0);
+                var tip = (d.count !== null && d.count !== undefined)
+                    ? (d.count + ' contribution' + (d.count === 1 ? '' : 's') + ' on ' + d.date)
+                    : ('Activity level ' + lvl + ' on ' + d.date);
+                html += '<i class="l' + lvl + '" title="' + tip + '"></i>';
+            });
             document.getElementById('heatmap').innerHTML = html;
-            var wrap = document.querySelector('.heatmap-wrap'); wrap.scrollLeft = wrap.scrollWidth;
-        }).catch(function () {});
+            var sc = document.getElementById('heatmap-scroll');
+            if (sc) sc.scrollLeft = sc.scrollWidth;
+            return true;
+        }
+        function loadGithubDirectFallback(needRepos, needContribs) {
+            if (needRepos) {
+                cached('https://api.github.com/users/' + USER + '/repos?per_page=100').then(function (repos) {
+                    var own = repos.filter(function (r) { return !r.fork; });
+                    document.getElementById('stat-repos').textContent = own.length;
+                    document.getElementById('stat-stars').textContent = own.reduce(function (n, r) { return n + r.stargazers_count; }, 0);
+                }).catch(function () {});
+            }
+            if (needContribs) {
+                cached('https://github-contributions-api.jogruber.de/v4/' + USER + '?y=last').then(function (data) {
+                    var days = data.contributions || [];
+                    var total = data.total ? Object.keys(data.total).reduce(function (n, k) { return n + data.total[k]; }, 0) : 0;
+                    renderHeatmap(days, total);
+                }).catch(function () {});
+            }
+        }
+        fetch('/api/github').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (gh) {
+            var hasRepos = typeof gh.public_repos === 'number';
+            if (hasRepos) {
+                document.getElementById('stat-repos').textContent = gh.public_repos;
+                document.getElementById('stat-stars').textContent = gh.stars || 0;
+            }
+            var hasContribs = renderHeatmap(gh.contributions || [], gh.total_contributions);
+            if (!hasRepos || !hasContribs) loadGithubDirectFallback(!hasRepos, !hasContribs);
+        }).catch(function () {
+            loadGithubDirectFallback(true, true);
+        });
 
         /* --- 8. TOAST, PRIVACY SWITCH, SQLITE GUESTBOOK & COPY EMAIL --- */
         var toastEl = document.getElementById('toast');

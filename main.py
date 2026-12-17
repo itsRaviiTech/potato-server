@@ -649,6 +649,90 @@ async def list_projects():
     return [{k: v for k, v in p.items() if k != "local_url"} for p in FEATURED_PROJECTS]
 
 
+_GITHUB_USER = "itsRaviiTech"
+_github_cache: dict = {"ts": 0.0, "data": None}
+
+
+def _fetch_github_data() -> dict:
+    headers = {"User-Agent": "runsonpotato-server/3.0", "Accept": "application/json"}
+    repos_count = None
+    stars_count = None
+    total_contribs = None
+    contributions: list[dict] = []
+
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/users/{_GITHUB_USER}/repos?per_page=100",
+            headers=headers,
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            repos = json.loads(resp.read().decode("utf-8"))
+            own = [r for r in repos if isinstance(r, dict) and not r.get("fork")]
+            repos_count = len(own)
+            stars_count = sum(int(r.get("stargazers_count") or 0) for r in own)
+    except Exception:
+        pass
+
+    # Primary contributions source: jogruber v4 API
+    try:
+        req = urllib.request.Request(
+            f"https://github-contributions-api.jogruber.de/v4/{_GITHUB_USER}?y=last",
+            headers=headers,
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            cdata = json.loads(resp.read().decode("utf-8"))
+            contributions = cdata.get("contributions") or []
+            tot_obj = cdata.get("total") or {}
+            if isinstance(tot_obj, dict) and tot_obj:
+                total_contribs = sum(int(v or 0) for v in tot_obj.values())
+    except Exception:
+        pass
+
+    # Fallback source: scrape GitHub's own public contributions calendar HTML
+    if not contributions:
+        try:
+            req = urllib.request.Request(
+                f"https://github.com/users/{_GITHUB_USER}/contributions",
+                headers={"User-Agent": "Mozilla/5.0 (compatible; runsonpotato-server/3.0)"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                html = resp.read().decode("utf-8", errors="replace")
+            m_tot = re.search(r"([\d,]+)\s+contributions?\s+in\s+the\s+last\s+year", html, re.I)
+            if m_tot:
+                total_contribs = int(m_tot.group(1).replace(",", ""))
+            days = []
+            for m in re.finditer(r'data-date="(\d{4}-\d{2}-\d{2})"[^>]*data-level="([0-4])"', html):
+                days.append({"date": m.group(1), "level": int(m.group(2)), "count": None})
+            days.sort(key=lambda d: d["date"])
+            contributions = days
+        except Exception:
+            pass
+
+    return {
+        "user": _GITHUB_USER,
+        "public_repos": repos_count,
+        "stars": stars_count,
+        "total_contributions": total_contribs,
+        "contributions": contributions,
+    }
+
+
+@app.get("/api/github")
+async def github_stats():
+    now = time.time()
+    cached = _github_cache.get("data")
+    if cached and (now - _github_cache["ts"] < 900) and cached.get("contributions"):
+        return cached
+    fresh = await asyncio.to_thread(_fetch_github_data)
+    if fresh.get("contributions"):
+        _github_cache["ts"] = now
+        _github_cache["data"] = fresh
+        return fresh
+    if cached:
+        return cached
+    return fresh
+
+
 # -------------------------------------------------------------
 # 3. LIVE HYBRID SEARCH + MOCHI MINI-AGENT (RAG + TOOL CALLING)
 # -------------------------------------------------------------
