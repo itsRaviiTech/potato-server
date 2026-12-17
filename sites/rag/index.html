@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>RAG Engine — Document Intelligence · Ravishanker Bahalu</title>
+    <meta name="description" content="RAG From Scratch — Upload PDFs or text files to compute vector embeddings and perform cited document retrieval via FastAPI + NumPy.">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306080C'/%3E%3Cpath d='M8 11l6 5-6 5M16 21h8' stroke='%2310B981' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <script>
+        (function () {
+            try {
+                if (localStorage.getItem('potato-v3-theme') === 'light') document.documentElement.setAttribute('data-theme', 'light');
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        :root, [data-theme="dark"] {
+            --bg: #06080C;
+            --surface: #0D1117;
+            --surface-subtle: #141A23;
+            --border: #1E2736;
+            --border-strong: #2F3D54;
+            --text: #F1F5F9;
+            --text-secondary: #94A3B8;
+            --text-muted: #64748B;
+            --accent: #10B981;
+            --accent-soft: rgba(16, 185, 129, 0.1);
+            --accent-border: rgba(16, 185, 129, 0.3);
+            --ok: #34D399;
+            --danger: #F87171;
+            --nav-bg: rgba(6, 8, 12, 0.88);
+            --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+            --font-serif: 'Space Grotesk', 'Inter', sans-serif;
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+        }
+
+        [data-theme="light"] {
+            --bg: #F5F7F6;
+            --surface: #FFFFFF;
+            --surface-subtle: #EEF2F0;
+            --border: #DCE3DF;
+            --border-strong: #BCC9C2;
+            --text: #0F172A;
+            --text-secondary: #475569;
+            --text-muted: #64748B;
+            --accent: #059669;
+            --accent-soft: rgba(5, 150, 105, 0.09);
+            --accent-border: rgba(5, 150, 105, 0.28);
+            --ok: #059669;
+            --danger: #DC2626;
+            --nav-bg: rgba(245, 247, 246, 0.88);
+            --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; scrollbar-gutter: stable; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-sans);
+            line-height: 1.65;
+            overflow-x: clip;
+            -webkit-font-smoothing: antialiased;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+        a { color: inherit; text-decoration: none; }
+        code {
+            font-family: var(--font-mono);
+            font-size: 0.86em;
+            background: var(--surface-subtle);
+            border: 1px solid var(--border);
+            padding: 2px 6px;
+            border-radius: 6px;
+        }
+        .mono { font-family: var(--font-mono); font-size: 12px; }
+
+        /* --- TOP NAV --- */
+        .top-nav {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: var(--nav-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border);
+        }
+        .scroll-progress {
+            position: absolute;
+            left: 0; right: 0; bottom: -1px; height: 2px;
+            background: linear-gradient(90deg, var(--accent), #34D399);
+            transform: scaleX(0); transform-origin: 0 50%;
+            pointer-events: none; will-change: transform;
+        }
+        .msg-user, .msg-assistant { animation: msgSlide 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        @keyframes msgSlide { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        .nav-inner {
+            max-width: 980px;
+            margin: 0 auto;
+            padding: 14px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+        }
+        .nav-back { font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: color 0.15s; }
+        .nav-back:hover { color: var(--accent); }
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+        .nav-links a:hover { color: var(--text); }
+        .theme-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 34px;
+            padding: 0 12px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text-secondary);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            cursor: pointer;
+            transition: border-color 0.15s, color 0.15s;
+        }
+        .theme-toggle:hover { border-color: var(--border-strong); color: var(--text); }
+        .theme-toggle svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+
+        /* --- CONTAINER --- */
+        .container { max-width: 980px; margin: 0 auto; padding: 64px 24px 72px; }
+        section { margin-bottom: 64px; scroll-margin-top: 76px; }
+        .eyebrow {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--accent);
+            display: block;
+            margin-bottom: 6px;
+        }
+
+        /* --- HERO --- */
+        .hero {
+            margin-bottom: 48px;
+            padding-bottom: 40px;
+            border-bottom: 1px solid var(--border);
+        }
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+            color: var(--accent);
+            background: var(--accent-soft);
+            border: 1px solid var(--accent-border);
+            padding: 5px 13px;
+            border-radius: 999px;
+            margin-bottom: 18px;
+        }
+        .hero h1 {
+            font-family: var(--font-serif);
+            font-weight: 500;
+            font-size: clamp(2.6rem, 6vw, 3.8rem);
+            line-height: 1.08;
+            letter-spacing: -0.03em;
+            margin-bottom: 12px;
+        }
+        .hero p { color: var(--text-secondary); font-size: 15.5px; max-width: 680px; }
+        .hero b { color: var(--text); font-weight: 600; }
+
+        .spec-strip {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+            margin-top: 28px;
+        }
+        .spec-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 16px 18px;
+            box-shadow: var(--shadow-sm);
+        }
+        .spec-card b {
+            display: block;
+            font-family: var(--font-serif);
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+        .spec-card span { font-size: 12.5px; color: var(--text-muted); }
+
+        /* --- WORKSPACE CARD --- */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 30px;
+            box-shadow: var(--shadow-sm);
+        }
+        .block-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 6px;
+        }
+        .block-head h2 {
+            font-family: var(--font-serif);
+            font-weight: 500;
+            font-size: 23px;
+            letter-spacing: -0.015em;
+        }
+        .block-sub { font-size: 13.5px; color: var(--text-secondary); margin-bottom: 16px; }
+
+        .controls-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+        .input-control {
+            flex: 1;
+            min-width: 220px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 11px 14px;
+            color: var(--text);
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            outline: none;
+            transition: border-color 0.15s;
+        }
+        .input-control:focus { border-color: var(--accent); }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 18px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 500;
+            border: 1px solid var(--border);
+            background: var(--surface-subtle);
+            color: var(--text);
+            cursor: pointer;
+            white-space: nowrap;
+            transition: border-color 0.15s, transform 0.15s;
+        }
+        .btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+        .btn-primary {
+            background: var(--text);
+            border-color: var(--text);
+            color: var(--bg);
+        }
+        .btn-primary:hover { opacity: 0.9; }
+
+        .status-line {
+            background: var(--surface-subtle);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 14px;
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 26px;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .status-file { color: var(--text); font-weight: 500; }
+
+        .divider { border: 0; border-top: 1px solid var(--border); margin-bottom: 26px; }
+
+        /* --- CHAT --- */
+        .chat-window {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            height: 380px;
+            overflow-y: auto;
+            padding: 18px;
+            margin-bottom: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .msg-user {
+            align-self: flex-end;
+            background: var(--accent-soft);
+            border: 1px solid var(--accent-border);
+            color: var(--text);
+            padding: 10px 15px;
+            border-radius: 14px 14px 4px 14px;
+            max-width: 82%;
+            font-size: 13.5px;
+        }
+        .msg-assistant {
+            align-self: flex-start;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 14px 16px;
+            border-radius: 14px 14px 14px 4px;
+            max-width: 90%;
+            font-size: 13.5px;
+            white-space: pre-wrap;
+        }
+        .msg-error { border-color: rgba(220, 38, 38, 0.35); color: var(--danger); }
+        .citation-box {
+            background: var(--surface-subtle);
+            border: 1px solid var(--border);
+            border-left: 2px solid var(--accent);
+            padding: 10px 12px;
+            margin-top: 12px;
+            border-radius: 0 8px 8px 0;
+            font-size: 11.5px;
+            font-family: var(--font-mono);
+            color: var(--text-secondary);
+            white-space: normal;
+        }
+        .citation-title { color: var(--accent); font-weight: 600; margin-bottom: 5px; }
+        .citation-item { margin-top: 4px; }
+        .citation-item b { color: var(--text); }
+
+        /* --- PIPELINE --- */
+        .pipeline-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+        .pipe-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 20px;
+            box-shadow: var(--shadow-sm);
+        }
+        .pipe-card h3 { font-size: 15px; font-weight: 600; margin: 4px 0 6px; }
+        .pipe-card p { font-size: 13px; color: var(--text-secondary); }
+
+        /* --- PROFILE CARD --- */
+        .profile-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 16px;
+            margin-bottom: 44px;
+        }
+        .profile-left { display: flex; align-items: center; gap: 14px; }
+        .profile-avatar { width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--border); object-fit: cover; }
+        .profile-name { font-size: 15px; font-weight: 600; }
+        .profile-handle { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+        .profile-links { display: flex; gap: 10px; flex-wrap: wrap; }
+        .profile-links a {
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            background: var(--surface-subtle);
+            padding: 7px 14px;
+            border-radius: 999px;
+            transition: border-color 0.15s, color 0.15s;
+        }
+        .profile-links a:hover { border-color: var(--accent); color: var(--text); }
+
+        footer {
+            padding-top: 26px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            font-size: 12.5px;
+            color: var(--text-muted);
+        }
+
+        @media (max-width: 800px) {
+            .spec-strip, .pipeline-grid { grid-template-columns: 1fr; }
+            .card { padding: 20px; }
+            .chat-window { height: 320px; }
+        }
+        @media (max-width: 560px) {
+            .container { padding: 36px 16px 56px; }
+            .nav-inner { flex-wrap: wrap; gap: 10px; padding: 12px 16px; }
+            .nav-links { order: 3; width: 100%; }
+            .input-control { font-size: 16px; min-width: 0; }
+            .controls-row .btn { width: 100%; }
+            .profile-card { padding: 18px; }
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="top-nav" aria-label="RAG Engine Navigation">
+        <div class="nav-inner">
+            <a id="portfolio-back" class="nav-back" href="https://runsonpotato.dev">← runsonpotato.dev</a>
+            <div class="nav-links">
+                <a href="#app">Engine</a>
+                <a href="#architecture">Architecture</a>
+                <a href="https://github.com/itsRaviiTech/rag-from-scratch" target="_blank" rel="noopener">Repository ↗</a>
+            </div>
+            <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle light and dark theme">
+                <svg id="theme-icon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <span id="theme-label">Dark</span>
+            </button>
+        </div>
+        <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+    </nav>
+    <script>
+        if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+            document.getElementById('portfolio-back').href = '/';
+        }
+    </script>
+
+    <div class="container">
+
+        <header class="hero">
+            <div class="status-pill">Vector Retrieval Engine v1.0 · Python + NumPy + FastAPI</div>
+            <h1>RAG Document Intelligence</h1>
+            <p>
+                Upload private <b>.pdf</b> or <b>.txt</b> documents to compute dense vector embeddings from scratch, run cosine-similarity chunk retrieval, and generate <b>source-cited answers</b> via REST API.
+            </p>
+            <div class="spec-strip">
+                <div class="spec-card"><b>384D</b><span>Dense Vector Embeddings</span></div>
+                <div class="spec-card"><b>NumPy</b><span>Custom Cosine Similarity Store</span></div>
+                <div class="spec-card"><b>Cited Q&amp;A</b><span>File + Page Source Provenance</span></div>
+            </div>
+        </header>
+
+        <section id="app">
+            <div class="card">
+                <div class="block-head">
+                    <h2>1. Document Ingestion</h2>
+                    <span class="mono" style="color:var(--accent)">POST /api/upload</span>
+                </div>
+                <p class="block-sub">Provide your Gemini API key (sent only per request header, never persisted on disk) and index a <code>.pdf</code> or <code>.txt</code> document.</p>
+
+                <div class="controls-row">
+                    <input type="password" id="geminiKeyInput" class="input-control" style="flex: 2;" placeholder="Gemini API Key (AIzaSy...)" autocomplete="off" />
+                    <input type="file" id="fileUploadInput" accept=".pdf,.txt" style="display: none;" />
+                    <button type="button" class="btn" id="selectFileBtn">Select File</button>
+                    <button type="button" class="btn btn-primary" id="uploadBtn">Upload &amp; Embed →</button>
+                </div>
+
+                <div class="status-line">
+                    <span id="uploadStatus">Ready for document ingestion</span>
+                    <span id="fileLabel" class="status-file">No file selected</span>
+                </div>
+
+                <hr class="divider" />
+
+                <div class="block-head">
+                    <h2>2. Grounded Q&amp;A</h2>
+                    <span class="mono" style="color:var(--accent)">POST /api/query · top_k=3</span>
+                </div>
+                <p class="block-sub">Vector search retrieves the most relevant chunks; the LLM answers strictly from context with explicit source citations.</p>
+
+                <div class="chat-window" id="chatBox">
+                    <div class="msg-assistant">Welcome. Upload a .pdf or .txt document above to index chunks into the vector store, then ask questions below — answers include exact file names and page citations.</div>
+                </div>
+
+                <div class="controls-row" style="margin-bottom: 0;">
+                    <input type="text" id="userQueryInput" class="input-control" placeholder="Ask a question about the indexed document..." />
+                    <button type="button" class="btn btn-primary" id="sendQueryBtn">Send →</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="architecture">
+            <span class="eyebrow">Under the Hood</span>
+            <h2 style="font-family: var(--font-serif); font-weight: 500; font-size: 26px; margin-bottom: 18px;">Pipeline Architecture</h2>
+            <div class="pipeline-grid">
+                <div class="pipe-card">
+                    <span class="eyebrow">Step 01</span>
+                    <h3>Parsing &amp; Chunking</h3>
+                    <p>Extracts raw text page-by-page via PyPDF and slices content into overlapping chunks tagged with filename and page metadata.</p>
+                </div>
+                <div class="pipe-card">
+                    <span class="eyebrow">Step 02</span>
+                    <h3>Vector Store &amp; Top-K</h3>
+                    <p>Generates embeddings and performs custom NumPy cosine-similarity search to surface the top-k highest-scoring passages.</p>
+                </div>
+                <div class="pipe-card">
+                    <span class="eyebrow">Step 03</span>
+                    <h3>Grounded Synthesis</h3>
+                    <p>Injects retrieved chunks into a strict grounding prompt so answers stay factual and return verifiable source citations.</p>
+                </div>
+            </div>
+        </section>
+
+        <div class="profile-card">
+            <div class="profile-left">
+                <img id="ghAvatar" class="profile-avatar" src="https://github.com/itsRaviiTech.png" alt="Ravi Avatar" />
+                <div>
+                    <div class="profile-name" id="ghName">Ravishanker Bahalu (Ravi)</div>
+                    <div class="profile-handle">@itsRaviiTech</div>
+                </div>
+            </div>
+            <div class="profile-links">
+                <a id="portfolio-card-link" href="https://runsonpotato.dev">Portfolio ↗</a>
+                <a href="https://github.com/itsRaviiTech" target="_blank" rel="noopener">GitHub ↗</a>
+                <a href="https://github.com/itsRaviiTech/rag-from-scratch" target="_blank" rel="noopener">Source Repo ↗</a>
+            </div>
+        </div>
+
+        <footer>
+            <span>Built from scratch with Python, NumPy &amp; FastAPI</span>
+            <span class="mono">rag.runsonpotato.dev</span>
+        </footer>
+    </div>
+
+    <script>
+    (function () {
+        var root = document.documentElement;
+        var btn = document.getElementById('theme-toggle');
+        var label = document.getElementById('theme-label');
+        var icon = document.getElementById('theme-icon');
+        var SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
+        var MOON = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+        function sync() {
+            var isLight = root.getAttribute('data-theme') === 'light';
+            label.textContent = isLight ? 'Dark' : 'Light';
+            icon.innerHTML = isLight ? MOON : SUN;
+        }
+        sync();
+        btn.addEventListener('click', function () {
+            var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+            root.setAttribute('data-theme', next);
+            try { localStorage.setItem('potato-v3-theme', next); } catch (e) {}
+            sync();
+        });
+
+        if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+            var cardLink = document.getElementById('portfolio-card-link');
+            if (cardLink) cardLink.href = '/';
+        }
+
+        var API_BASE_URL = "https://rag-from-scratch-iic6.onrender.com";
+
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+
+        fetch("https://api.github.com/users/itsRaviiTech")
+            .then(function (res) { return res.ok ? res.json() : null; })
+            .then(function (data) {
+                if (!data) return;
+                if (data.name) document.getElementById("ghName").textContent = data.name;
+                if (data.avatar_url) document.getElementById("ghAvatar").src = data.avatar_url;
+            })
+            .catch(function () {});
+
+        var fileInput = document.getElementById("fileUploadInput");
+        var fileLabel = document.getElementById("fileLabel");
+        document.getElementById("selectFileBtn").addEventListener("click", function () { fileInput.click(); });
+        fileInput.addEventListener("change", function () {
+            fileLabel.textContent = fileInput.files[0] ? fileInput.files[0].name : "No file selected";
+        });
+
+        document.getElementById("uploadBtn").addEventListener("click", async function () {
+            var keyInput = document.getElementById("geminiKeyInput");
+            var statusDiv = document.getElementById("uploadStatus");
+            var apiKey = keyInput.value.trim();
+
+            if (!apiKey) {
+                statusDiv.textContent = "Please enter your Gemini API key first.";
+                statusDiv.style.color = "var(--danger)";
+                keyInput.focus();
+                return;
+            }
+            if (!fileInput.files[0]) {
+                statusDiv.textContent = "Select a .pdf or .txt file first.";
+                statusDiv.style.color = "var(--danger)";
+                return;
+            }
+
+            var formData = new FormData();
+            formData.append("file", fileInput.files[0]);
+
+            statusDiv.textContent = "Processing document and generating vector embeddings...";
+            statusDiv.style.color = "var(--accent)";
+
+            try {
+                var res = await fetch(API_BASE_URL + "/api/upload", {
+                    method: "POST",
+                    headers: { "X-Gemini-Key": apiKey },
+                    body: formData
+                });
+                var data = await res.json();
+                if (res.ok) {
+                    statusDiv.textContent = data.message + " (" + data.total_indexed_chunks + " chunks indexed)";
+                    statusDiv.style.color = "var(--ok)";
+                } else {
+                    statusDiv.textContent = "Error: " + (data.detail || "upload failed");
+                    statusDiv.style.color = "var(--danger)";
+                }
+            } catch (err) {
+                statusDiv.textContent = "Connection error: backend unreachable at " + API_BASE_URL;
+                statusDiv.style.color = "var(--danger)";
+            }
+        });
+
+        document.getElementById("sendQueryBtn").addEventListener("click", sendQuery);
+        document.getElementById("userQueryInput").addEventListener("keydown", function (e) {
+            if (e.key === "Enter") sendQuery();
+        });
+
+        async function sendQuery() {
+            var queryInput = document.getElementById("userQueryInput");
+            var keyInput = document.getElementById("geminiKeyInput");
+            var chatBox = document.getElementById("chatBox");
+            var query = queryInput.value.trim();
+            var apiKey = keyInput.value.trim();
+
+            if (!query) return;
+            if (!apiKey) {
+                var statusDiv = document.getElementById("uploadStatus");
+                statusDiv.textContent = "Enter your Gemini API key before querying.";
+                statusDiv.style.color = "var(--danger)";
+                keyInput.focus();
+                return;
+            }
+
+            chatBox.insertAdjacentHTML("beforeend", '<div class="msg-user">' + esc(query) + '</div>');
+            queryInput.value = "";
+            chatBox.scrollTop = chatBox.scrollHeight;
+
+            var thinkingId = "thinking-" + Date.now();
+            chatBox.insertAdjacentHTML(
+                "beforeend",
+                '<div id="' + thinkingId + '" class="msg-assistant" style="color: var(--text-muted); font-family: var(--font-mono); font-size: 12px;">Searching vector embeddings &amp; generating answer...</div>'
+            );
+            chatBox.scrollTop = chatBox.scrollHeight;
+
+            try {
+                var res = await fetch(API_BASE_URL + "/api/query", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-Gemini-Key": apiKey
+                    },
+                    body: JSON.stringify({ query: query, top_k: 3 })
+                });
+
+                var data = await res.json();
+                var thinkingEl = document.getElementById(thinkingId);
+                if (thinkingEl) thinkingEl.remove();
+
+                if (res.ok) {
+                    var sourcesHtml = (data.sources || []).map(function (s) {
+                        var snippet = String(s.text || "").substring(0, 90);
+                        return '<div class="citation-item">• <b>' + esc(s.source) + '</b> (Page ' + esc(s.page) + ') — <i>"' + esc(snippet) + '..."</i></div>';
+                    }).join("");
+
+                    chatBox.insertAdjacentHTML(
+                        "beforeend",
+                        '<div class="msg-assistant">' +
+                            esc(data.answer) +
+                            (sourcesHtml ? '<div class="citation-box"><div class="citation-title">Cited Sources</div>' + sourcesHtml + '</div>' : '') +
+                        '</div>'
+                    );
+                } else {
+                    chatBox.insertAdjacentHTML(
+                        "beforeend",
+                        '<div class="msg-assistant msg-error"><b>Error:</b> ' + esc(data.detail || "query failed") + '</div>'
+                    );
+                }
+            } catch (err) {
+                var el = document.getElementById(thinkingId);
+                if (el) el.remove();
+                chatBox.insertAdjacentHTML(
+                    "beforeend",
+                    '<div class="msg-assistant msg-error"><b>Connection Error:</b> Could not reach backend API at ' + esc(API_BASE_URL) + '</div>'
+                );
+            }
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        var pb = document.getElementById('scroll-progress');
+        function updProg() {
+            var m = document.documentElement.scrollHeight - window.innerHeight;
+            if (pb) pb.style.transform = 'scaleX(' + (m > 0 ? Math.min(1, Math.max(0, window.scrollY / m)) : 0).toFixed(4) + ')';
+        }
+        window.addEventListener('scroll', updProg, { passive: true });
+        updProg();
+    })();
+    </script>
+</body>
+</html>

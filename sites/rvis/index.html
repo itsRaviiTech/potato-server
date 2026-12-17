@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>R-VIS — Technical Showcase · Ravishanker Bahalu</title>
+    <meta name="description" content="R-VIS (Real-Time Validation & Inspection System) — client-side AI data validation and smart imputation platform built for Universiti Malaysia Terengganu.">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306080C'/%3E%3Cpath d='M8 11l6 5-6 5M16 21h8' stroke='%2310B981' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <script>
+        (function () {
+            try {
+                if (localStorage.getItem('potato-v3-theme') === 'light') document.documentElement.setAttribute('data-theme', 'light');
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        :root, [data-theme="dark"] {
+            --bg: #06080C;
+            --surface: #0D1117;
+            --surface-subtle: #141A23;
+            --border: #1E2736;
+            --border-strong: #2F3D54;
+            --text: #F1F5F9;
+            --text-secondary: #94A3B8;
+            --text-muted: #64748B;
+            --accent: #10B981;
+            --accent-soft: rgba(16, 185, 129, 0.1);
+            --accent-border: rgba(16, 185, 129, 0.3);
+            --code-bg: #090C11;
+            --code-border: #1E2736;
+            --ok: #34D399;
+            --warn: #F59E0B;
+            --danger: #F87171;
+            --info: #38BDF8;
+            --purple: #A78BFA;
+            --nav-bg: rgba(6, 8, 12, 0.88);
+            --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+            --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.35);
+            --font-serif: 'Space Grotesk', 'Inter', sans-serif;
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+        }
+
+        [data-theme="light"] {
+            --bg: #F5F7F6;
+            --surface: #FFFFFF;
+            --surface-subtle: #EEF2F0;
+            --border: #DCE3DF;
+            --border-strong: #BCC9C2;
+            --text: #0F172A;
+            --text-secondary: #475569;
+            --text-muted: #64748B;
+            --accent: #059669;
+            --accent-soft: rgba(5, 150, 105, 0.09);
+            --accent-border: rgba(5, 150, 105, 0.28);
+            --code-bg: #0B0F15;
+            --code-border: #1E293B;
+            --ok: #059669;
+            --warn: #D97706;
+            --danger: #DC2626;
+            --info: #0284C7;
+            --purple: #7C3AED;
+            --nav-bg: rgba(245, 247, 246, 0.88);
+            --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+            --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; scrollbar-gutter: stable; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-sans);
+            line-height: 1.65;
+            overflow-x: clip;
+            -webkit-font-smoothing: antialiased;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+        a { color: inherit; text-decoration: none; }
+        code {
+            font-family: var(--font-mono);
+            font-size: 0.86em;
+            background: var(--surface-subtle);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 2px 6px;
+            border-radius: 6px;
+        }
+        .mono { font-family: var(--font-mono); font-size: 12px; }
+        .small { font-size: 13px; }
+
+        /* --- STICKY TOP NAV --- */
+        .top-nav {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: var(--nav-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border);
+        }
+        .scroll-progress {
+            position: absolute;
+            left: 0; right: 0; bottom: -1px; height: 2px;
+            background: linear-gradient(90deg, var(--accent), #34D399, var(--warn));
+            transform: scaleX(0); transform-origin: 0 50%;
+            pointer-events: none; will-change: transform;
+        }
+        section { transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+        section.pre-reveal { opacity: 0; transform: translateY(14px); }
+        @media (prefers-reduced-motion: reduce) { section.pre-reveal { opacity: 1; transform: none; } }
+        .nav-inner {
+            max-width: 1060px;
+            margin: 0 auto;
+            padding: 14px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+        }
+        .nav-back {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13.5px;
+            font-weight: 600;
+            white-space: nowrap;
+            transition: color 0.15s;
+        }
+        .nav-back:hover { color: var(--accent); }
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+        .nav-links::-webkit-scrollbar { display: none; }
+        .nav-links a { white-space: nowrap; transition: color 0.15s; }
+        .nav-links a:hover { color: var(--text); }
+        .theme-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 34px;
+            padding: 0 12px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text-secondary);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: border-color 0.15s, color 0.15s;
+        }
+        .theme-toggle:hover { border-color: var(--border-strong); color: var(--text); }
+        .theme-toggle svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+
+        /* --- LAYOUT --- */
+        .container { max-width: 1060px; margin: 0 auto; padding: 64px 24px 72px; }
+        section { margin-bottom: 88px; scroll-margin-top: 76px; }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            gap: 16px;
+            padding-bottom: 18px;
+            margin-bottom: 28px;
+            border-bottom: 1px solid var(--border);
+        }
+        .eyebrow {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--accent);
+            display: block;
+            margin-bottom: 6px;
+        }
+        .section-header h2 {
+            font-family: var(--font-serif);
+            font-weight: 500;
+            font-size: clamp(1.8rem, 3.6vw, 2.3rem);
+            line-height: 1.15;
+            letter-spacing: -0.025em;
+        }
+        .section-sub { color: var(--text-secondary); font-size: 14px; max-width: 450px; }
+
+        /* --- HERO --- */
+        .hero {
+            margin-bottom: 80px;
+            padding-bottom: 48px;
+            border-bottom: 1px solid var(--border);
+        }
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+            color: var(--accent);
+            background: var(--accent-soft);
+            border: 1px solid var(--accent-border);
+            padding: 5px 13px;
+            border-radius: 999px;
+            margin-bottom: 20px;
+        }
+        .hero h1 {
+            font-family: var(--font-serif);
+            font-weight: 500;
+            font-size: clamp(2.8rem, 6.5vw, 4.3rem);
+            line-height: 1.06;
+            letter-spacing: -0.03em;
+            margin-bottom: 12px;
+        }
+        .hero h1 span { color: var(--accent); }
+        .hero-role { font-size: 17px; font-weight: 500; margin-bottom: 16px; }
+        .hero-desc { font-size: 15.5px; color: var(--text-secondary); max-width: 760px; }
+        .hero-desc b { color: var(--text); font-weight: 600; }
+
+        .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 18px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 500;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            box-shadow: var(--shadow-sm);
+            transition: border-color 0.15s, transform 0.15s;
+        }
+        .btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+        .btn-primary { background: var(--text); border-color: var(--text); color: var(--bg); }
+        .btn-primary:hover { opacity: 0.9; }
+
+        .metrics-strip {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            margin-top: 36px;
+        }
+        .metric-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 18px 20px;
+            box-shadow: var(--shadow-sm);
+        }
+        .metric-card b {
+            display: block;
+            font-family: var(--font-serif);
+            font-size: 24px;
+            font-weight: 600;
+            line-height: 1.2;
+            margin-bottom: 4px;
+        }
+        .metric-card span { font-size: 12.5px; color: var(--text-muted); }
+
+        /* --- CARDS & GRIDS --- */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 26px;
+            margin-bottom: 18px;
+            box-shadow: var(--shadow-sm);
+        }
+        .card-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .card h3 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+        .card h4 { font-size: 14px; font-weight: 600; margin-bottom: 6px; color: var(--text); }
+        .card p { color: var(--text-secondary); font-size: 14px; }
+        .card p + .grid-2, .card p + .screenshot, .card p + .code-block { margin-top: 16px; }
+        .card b, .card strong { color: var(--text); font-weight: 600; }
+
+        .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+
+        /* --- SCREENSHOTS --- */
+        .screenshot {
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            background: var(--surface-subtle);
+            margin: 10px 0 6px;
+            cursor: zoom-in;
+            transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+        }
+        .screenshot:hover { border-color: var(--accent); box-shadow: var(--shadow-md); transform: translateY(-2px); }
+        .screenshot img { width: 100%; height: auto; display: block; }
+        .screenshot .caption {
+            padding: 10px 14px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+            background: var(--surface-subtle);
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+        .screenshot .caption::after { content: "Zoom ↗"; color: var(--accent); flex-shrink: 0; }
+
+        /* --- COLOR LEGEND & LISTS --- */
+        .color-legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+        .color-legend .item {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-secondary);
+            background: var(--surface-subtle);
+            border: 1px solid var(--border);
+            padding: 5px 11px;
+            border-radius: 999px;
+        }
+        .color-legend .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+        .dot-blue { background: var(--info); }
+        .dot-purple { background: var(--purple); }
+        .dot-red { background: var(--danger); }
+        .dot-orange { background: var(--warn); }
+        .dot-white { background: #ffffff; border: 1px solid var(--border-strong); }
+
+        .detail-list { list-style: none; margin-top: 12px; }
+        .detail-list li {
+            position: relative;
+            padding-left: 16px;
+            margin-bottom: 8px;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+        .detail-list li::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 9px;
+            width: 6px;
+            height: 1.5px;
+            background: var(--accent);
+        }
+
+        /* --- RULES --- */
+        .rules-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+            gap: 9px;
+            margin-top: 8px;
+        }
+        .rule-item {
+            background: var(--surface-subtle);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 9px 11px;
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+            color: var(--text);
+            display: block;
+        }
+        .rule-item .rule-desc {
+            font-family: var(--font-sans);
+            font-size: 11.5px;
+            color: var(--text-muted);
+            display: block;
+            margin-top: 2px;
+        }
+
+        /* --- CODE BLOCKS --- */
+        .code-block {
+            background: var(--code-bg);
+            color: #E6EDF3;
+            border: 1px solid var(--code-border);
+            border-radius: 12px;
+            padding: 16px 18px;
+            overflow-x: auto;
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            line-height: 1.65;
+            margin: 12px 0;
+            position: relative;
+        }
+        .code-block .lang {
+            position: absolute;
+            top: 10px;
+            right: 12px;
+            font-size: 10px;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #2DD4BF;
+            background: rgba(45, 212, 191, 0.1);
+            border: 1px solid rgba(45, 212, 191, 0.25);
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+        .code-block .comment { color: #7B8698; }
+
+        .callout {
+            background: var(--surface-subtle);
+            border: 1px solid var(--border);
+            border-left: 2px solid var(--accent);
+            border-radius: 0 10px 10px 0;
+            padding: 11px 14px;
+            font-size: 13.5px;
+            color: var(--text-secondary);
+            margin-top: 12px;
+        }
+        .hl-ok { color: var(--ok); font-weight: 600; font-family: var(--font-mono); }
+        .hl-accent { color: var(--accent); font-weight: 600; font-family: var(--font-mono); }
+
+        /* --- CONFIDENCE CARDS --- */
+        .conf-card {
+            background: var(--surface-subtle);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 18px 20px;
+        }
+        .conf-card.high { border-left: 3px solid var(--ok); }
+        .conf-card.med { border-left: 3px solid var(--warn); }
+        .conf-tag {
+            display: inline-block;
+            margin-top: 12px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+        }
+        .conf-card.high .conf-tag { color: var(--ok); border-color: rgba(5, 150, 105, 0.35); }
+        .conf-card.med .conf-tag { color: var(--warn); border-color: rgba(217, 119, 6, 0.35); }
+
+        /* --- IMPACT TABLE --- */
+        .table-wrap { overflow-x: auto; margin-top: 16px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+        th, td { padding: 13px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+        th {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            background: var(--surface-subtle);
+        }
+        td { color: var(--text-secondary); }
+        tr:hover td { background: var(--surface-subtle); }
+
+        .impact-banner {
+            background: linear-gradient(135deg, var(--surface) 0%, var(--surface) 60%, var(--accent-soft) 100%);
+            border: 1px solid var(--accent-border);
+            border-radius: 18px;
+            padding: 30px;
+            text-align: center;
+        }
+        .impact-banner .big-num {
+            font-family: var(--font-serif);
+            font-size: clamp(2rem, 5vw, 2.8rem);
+            font-weight: 600;
+            color: var(--text);
+            line-height: 1.1;
+        }
+        .impact-banner .big-label {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 6px;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
+
+        /* --- LIGHTBOX --- */
+        .lightbox {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            background: rgba(13, 15, 18, 0.9);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 12px;
+            padding: 24px;
+            cursor: zoom-out;
+        }
+        .lightbox.open { display: flex; }
+        .lightbox img { max-width: min(1100px, 94vw); max-height: 82vh; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); }
+        .lightbox-cap { font-family: var(--font-mono); font-size: 12px; color: #cbd5e1; text-align: center; }
+
+        footer {
+            padding-top: 28px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            font-size: 12.5px;
+            color: var(--text-muted);
+        }
+
+        @media (max-width: 900px) {
+            .metrics-strip { grid-template-columns: repeat(2, 1fr); }
+            .grid-2, .grid-3 { grid-template-columns: 1fr; }
+            .card { padding: 20px; }
+        }
+        @media (max-width: 600px) {
+            .container { padding: 36px 16px 56px; }
+            .nav-inner { flex-wrap: wrap; gap: 10px; padding: 12px 16px; }
+            .nav-links { order: 3; width: 100%; padding-top: 4px; gap: 14px; }
+            .metrics-strip { grid-template-columns: repeat(2, 1fr); }
+            .btn-row .btn { flex: 1; justify-content: center; }
+            .code-block { font-size: 11.5px; padding: 14px; }
+            th, td { padding: 10px 10px; font-size: 12.5px; }
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="top-nav" aria-label="R-VIS Navigation">
+        <div class="nav-inner">
+            <a id="portfolio-back" class="nav-back" href="https://runsonpotato.dev">← runsonpotato.dev</a>
+            <div class="nav-links">
+                <a href="#pages">Pages</a>
+                <a href="#rules">Rules</a>
+                <a href="#algorithms">Algorithms</a>
+                <a href="#ai">AI Engine</a>
+                <a href="#performance">Performance</a>
+                <a href="#impact">Impact</a>
+            </div>
+            <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle light and dark theme">
+                <svg id="theme-icon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <span id="theme-label">Dark</span>
+            </button>
+        </div>
+        <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+    </nav>
+    <script>
+        if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+            document.getElementById('portfolio-back').href = '/';
+        }
+    </script>
+
+    <div class="container">
+
+        <header class="hero">
+            <div class="status-pill">Final Year Project · Production-Ready across 70+ Modules</div>
+            <h1>R-<span>VIS</span></h1>
+            <p class="hero-role">Real-Time Validation &amp; Inspection System · Universiti Malaysia Terengganu</p>
+            <p class="hero-desc">
+                Built to eliminate weeks of manual spreadsheet inspection at <b>UMT</b>. Combines <b>Levenshtein fuzzy matching</b>, <b>O(1) typo dictionaries</b>, <b>smart imputation</b>, and <b>chunked DOM execution</b> — running 100% locally in the browser so institutional data never leaves the client's machine.
+            </p>
+            <div class="btn-row">
+                <a class="btn btn-primary" href="#pages">System Walkthrough ↓</a>
+                <a class="btn" href="#impact">Benchmarks &amp; Impact</a>
+                <a class="btn" href="https://github.com/itsRaviiTech/rvis-showcase" target="_blank" rel="noopener">Source Repository ↗</a>
+            </div>
+            <div class="metrics-strip">
+                <div class="metric-card"><b>~2,000×</b><span>Faster Than Manual Excel</span></div>
+                <div class="metric-card"><b>&lt; 3 sec</b><span>2,747 Rows × 30 Columns</span></div>
+                <div class="metric-card"><b>70+</b><span>Institutional Modules</span></div>
+                <div class="metric-card"><b>100%</b><span>Client-Side Data Privacy</span></div>
+            </div>
+        </header>
+
+        <section id="pages">
+            <div class="section-header">
+                <div>
+                    <span class="eyebrow">01 / Walkthrough</span>
+                    <h2>System Pages</h2>
+                </div>
+                <p class="section-sub">Click any interface screenshot to inspect full-resolution UI details.</p>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>1. Dashboard</h3>
+                    <span class="mono" style="color:var(--accent)">Role-Scoped Analytics</span>
+                </div>
+                <p>High-level overview of data integrity across all institutional modules with distinct PTJ and Admin views.</p>
+                <div class="grid-2">
+                    <div>
+                        <h4>PTJ View</h4>
+                        <p class="small">Department-specific stats: files, records, issues, quality trend.</p>
+                        <div class="screenshot">
+                            <img src="images/dashboard-ptj.png" alt="PTJ Dashboard">
+                            <div class="caption">PTJ Dashboard — department-scoped data overview</div>
+                        </div>
+                    </div>
+                    <div>
+                        <h4>Admin View</h4>
+                        <p class="small">Global overview: all departments, issue categories, quick actions.</p>
+                        <div class="screenshot">
+                            <img src="images/dashboard-admin.png" alt="Admin Dashboard">
+                            <div class="caption">Admin Dashboard — cross-department metrics &amp; comparison</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>2. Manage Modules</h3>
+                    <span class="mono" style="color:var(--accent)">70+ Modules</span>
+                </div>
+                <p>Admins create, edit, and toggle submission modules. Each module maintains its own template and <code>OPEN</code>/<code>CLOSED</code> status.</p>
+                <div class="grid-2">
+                    <div class="screenshot">
+                        <img src="images/manage-modules.png" alt="Manage Modules">
+                        <div class="caption">Module list — status, template availability &amp; actions</div>
+                    </div>
+                    <div class="screenshot">
+                        <img src="images/add-module-popup.png" alt="Add Module Popup">
+                        <div class="caption">Add Module popup — create module with metadata</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>3. Template Editor</h3>
+                    <span class="mono" style="color:var(--accent)">Row-2 Rule Schema</span>
+                </div>
+                <p>Define column headers in Row 1 and attach composable validation rules in Row 2 via a visual selector.</p>
+                <div class="grid-2">
+                    <div class="screenshot">
+                        <img src="images/template-editor.png" alt="Template Editor">
+                        <div class="caption">Template grid — headers in Row 1, rules in Row 2</div>
+                    </div>
+                    <div class="screenshot">
+                        <img src="images/rule-popup.png" alt="Rule Selector">
+                        <div class="caption">Rule selector — choose from 30+ pre-defined rules</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>4. Manage Users</h3>
+                    <span class="mono" style="color:var(--accent)">RBAC Access Control</span>
+                </div>
+                <p>Assign roles (<code>SUPERADMIN</code>, <code>ADMIN</code>, <code>PTJ</code>, <code>WARGA UMT</code>) and manage user access states.</p>
+                <div class="screenshot">
+                    <img src="images/manage-users.png" alt="Manage Users">
+                    <div class="caption">User management — roles, account status &amp; permissions</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>5. Validation Page</h3>
+                    <span class="mono" style="color:var(--accent)">Core AI Engine</span>
+                </div>
+                <p>Upload an Excel dataset, inspect real-time AI corrections and missing-value imputations, and resolve hard validation errors before submission.</p>
+
+                <div class="color-legend">
+                    <span class="item"><span class="dot dot-blue"></span>Blue = AI typo fix</span>
+                    <span class="item"><span class="dot dot-purple"></span>Purple = AI missing-value suggestion</span>
+                    <span class="item"><span class="dot dot-red"></span>Red = must fix</span>
+                    <span class="item"><span class="dot dot-orange"></span>Orange = review</span>
+                    <span class="item"><span class="dot dot-white"></span>White = valid</span>
+                </div>
+
+                <div class="screenshot">
+                    <img src="images/validation-page.png" alt="Validation Page">
+                    <div class="caption">Validation grid — AI suggestions (blue/purple) &amp; mandatory fixes (red)</div>
+                </div>
+
+                <ul class="detail-list">
+                    <li><b>Blue cells</b> — AI auto-corrected a typo (e.g., <code>"Comuter Scence"</code> → <code>"Computer Science"</code>). Click to accept or reject.</li>
+                    <li><b>Purple cells</b> — AI inferred a missing value (e.g., mapped faculty from academic program). Click to accept or reject.</li>
+                    <li><b>Red cells</b> — Hard validation failures that must be fixed before submission.</li>
+                    <li><b>Orange cells</b> — Soft warnings flagged for optional human review. Quality score updates live on every decision.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section id="rules">
+            <div class="section-header">
+                <div>
+                    <span class="eyebrow">02 / Specification</span>
+                    <h2>Validation Rules</h2>
+                </div>
+                <p class="section-sub">30+ built-in rules stored in Row 2 of each Excel template, plus custom regex patterns.</p>
+            </div>
+
+            <div class="card">
+                <div class="grid-2">
+                    <div>
+                        <h4>Basic Rules</h4>
+                        <div class="rules-grid">
+                            <span class="rule-item">required <span class="rule-desc">Field cannot be empty</span></span>
+                            <span class="rule-item">optional <span class="rule-desc">Field can be left blank</span></span>
+                            <span class="rule-item">numeric <span class="rule-desc">Must be a number</span></span>
+                            <span class="rule-item">integer <span class="rule-desc">Whole number</span></span>
+                            <span class="rule-item">decimal <span class="rule-desc">Number with decimals</span></span>
+                            <span class="rule-item">date <span class="rule-desc">Valid date (YYYY-MM-DD)</span></span>
+                        </div>
+                    </div>
+                    <div>
+                        <h4>Format Rules</h4>
+                        <div class="rules-grid">
+                            <span class="rule-item">email <span class="rule-desc">Valid email format</span></span>
+                            <span class="rule-item">phone <span class="rule-desc">Malaysian phone</span></span>
+                            <span class="rule-item">url <span class="rule-desc">Valid web address</span></span>
+                            <span class="rule-item">uppercase <span class="rule-desc">All capital letters</span></span>
+                            <span class="rule-item">lowercase <span class="rule-desc">All small letters</span></span>
+                            <span class="rule-item">capitalized <span class="rule-desc">First letter capital</span></span>
+                        </div>
+                    </div>
+                    <div>
+                        <h4>List &amp; Range Rules</h4>
+                        <div class="rules-grid">
+                            <span class="rule-item">inlist:v1,v2 <span class="rule-desc">Must be in list</span></span>
+                            <span class="rule-item">min:0 <span class="rule-desc">Minimum value</span></span>
+                            <span class="rule-item">max:100 <span class="rule-desc">Maximum value</span></span>
+                            <span class="rule-item">range:0,100 <span class="rule-desc">Between min and max</span></span>
+                            <span class="rule-item">minlength:3 <span class="rule-desc">Min characters</span></span>
+                            <span class="rule-item">maxlength:50 <span class="rule-desc">Max characters</span></span>
+                        </div>
+                    </div>
+                    <div>
+                        <h4>Business Rules</h4>
+                        <div class="rules-grid">
+                            <span class="rule-item">icnumber <span class="rule-desc">Malaysian IC</span></span>
+                            <span class="rule-item">matricnumber <span class="rule-desc">University matric</span></span>
+                            <span class="rule-item">cgpa <span class="rule-desc">0.00 – 4.00</span></span>
+                            <span class="rule-item">postcode <span class="rule-desc">Malaysian postcode</span></span>
+                            <span class="rule-item">unique <span class="rule-desc">No duplicates</span></span>
+                            <span class="rule-item">percentage <span class="rule-desc">0% – 100%</span></span>
+                        </div>
+                    </div>
+                </div>
+                <p class="small" style="margin-top: 16px;">Also supports: <code>alphanumeric</code>, <code>exactlength</code>, and custom <code>regex:pattern</code>.</p>
+            </div>
+        </section>
+
+        <section id="algorithms">
+            <div class="section-header">
+                <div>
+                    <span class="eyebrow">03 / Engine</span>
+                    <h2>Core Algorithms</h2>
+                </div>
+                <p class="section-sub">Zero-latency client-side algorithms powering fuzzy repair, format normalization, and cross-column imputation.</p>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>1. Levenshtein Distance — Fuzzy Matching</h3>
+                    <span class="mono" style="color:var(--accent)">Dynamic Programming</span>
+                </div>
+                <p>Computes the minimum single-character edit distance required to transform a misspelled string into an allowed canonical value.</p>
+                <div class="code-block">
+                    <span class="lang">JavaScript</span>
+                    <pre>function levenshteinDistance(a, b) {
+    const aLen = a.length, bLen = b.length;
+    if (aLen === 0) return bLen;
+    if (bLen === 0) return aLen;
+
+    const matrix = [];
+    for (let i = 0; i &lt;= bLen; i++) matrix[i] = [i];
+    for (let j = 0; j &lt;= aLen; j++) matrix[0][j] = j;
+
+    for (let i = 1; i &lt;= bLen; i++) {
+        for (let j = 1; j &lt;= aLen; j++) {
+            const cost = a[j-1] === b[i-1] ? 0 : 1;
+            matrix[i][j] = Math.min(
+                matrix[i-1][j] + 1,      <span class="comment">// deletion</span>
+                matrix[i][j-1] + 1,      <span class="comment">// insertion</span>
+                matrix[i-1][j-1] + cost  <span class="comment">// substitution</span>
+            );
+        }
+    }
+    return matrix[bLen][aLen];
+}</pre>
+                </div>
+                <div class="callout">
+                    <b>Example:</b> <code>"Comuter"</code> → <code>"Computer"</code> → <span class="hl-ok">1 edit</span> (insert 'p') → 87.5% similarity
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>2. Fast Typo Dictionary — O(1) Lookup</h3>
+                    <span class="mono" style="color:var(--accent)">95% Confidence</span>
+                </div>
+                <p>Direct hash-table lookup for frequent domain abbreviations and spelling errors prior to running fuzzy distance.</p>
+                <div class="code-block">
+                    <span class="lang">JavaScript</span>
+                    <pre>const TYPO_DICTIONARY = {
+    <span class="comment">// [Allowed] → [Common typos]</span>
+    'computer science': ['comuter scence', 'comp sci', 'cs'],
+    'software engineering': ['soft eng', 'software enginering', 'se'],
+    'yes': ['yse', 'yep', 'yeah', 'ya'],
+    'no': ['nope', 'nah', 'n'],
+    <span class="comment">// ... 30+ entries</span>
+};</pre>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>3. Pattern Validation — Regex &amp; Auto-Correction</h3>
+                    <span class="mono" style="color:var(--accent)">Malaysian Formats</span>
+                </div>
+                <div class="code-block">
+                    <span class="lang">JavaScript</span>
+                    <pre>const RuleValidators = {
+    email: (val) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val),
+    phone: (val) => /^(\+?6?01)[0-9]{8,9}$/.test(val.replace(/\s/g, '')),
+    icnumber: (val) => /^\d{12}$/.test(val),
+    date: (val) => normalizeDateValue(val) !== null
+};
+
+<span class="comment">// Auto-correction</span>
+function fixEmail(value) {
+    let corrected = value.toLowerCase().trim();
+    if (!corrected.includes('@')) {
+        corrected = corrected.replace(/\s+at\s+/, '@');
+    }
+    if (corrected.includes('@') &amp;&amp; !corrected.includes('.')) {
+        const [local, domain] = corrected.split('@');
+        corrected = `${local}@${domain}.com`;
+    }
+    return RuleValidators.email(corrected) ? corrected : null;
+}</pre>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>4. Smart Imputation — Program → Faculty</h3>
+                    <span class="mono" style="color:var(--accent)">Contextual Inference</span>
+                </div>
+                <p>When the faculty column is blank, R-VIS infers the corresponding faculty directly from the academic program field and surfaces it as an interactive purple suggestion.</p>
+                <div class="code-block">
+                    <span class="lang">JavaScript</span>
+                    <pre>const PROGRAM_FACULTY_MAP = {
+    'computer science': 'Faculty of Computing',
+    'software engineering': 'Faculty of Computing',
+    'business administration': 'Faculty of Business',
+    'marketing': 'Faculty of Business'
+};
+
+function getProgramFacultySuggestion(row) {
+    const progIdx = headers.findIndex(h => h.toLowerCase().includes('program'));
+    const facIdx = headers.findIndex(h => h.toLowerCase().includes('faculty'));
+    if (progIdx === -1 || facIdx === -1) return null;
+
+    const program = String(row[progIdx]).toLowerCase();
+    for (const [key, value] of Object.entries(PROGRAM_FACULTY_MAP)) {
+        if (program.includes(key)) return { facIdx, suggestion: value };
+    }
+    return null;
+}</pre>
+                </div>
+            </div>
+        </section>
+
+        <section id="ai">
+            <div class="section-header">
+                <div>
+                    <span class="eyebrow">04 / Intelligence</span>
+                    <h2>AI Engine</h2>
+                </div>
+                <p class="section-sub">Adaptive local learning, tiered confidence thresholds, and non-blocking batch execution.</p>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>1. Learning from Corrections (localStorage)</h3>
+                    <span class="mono" style="color:var(--accent)">Adaptive Memory</span>
+                </div>
+                <p>Tracks accepted and rejected repairs per column so accuracy compounds over time for each department's recurring data patterns.</p>
+                <div class="code-block">
+                    <span class="lang">JavaScript</span>
+                    <pre><span class="comment">// Save correction</span>
+function saveCorrection(original, corrected, column) {
+    const key = `${column}:${original.toLowerCase()}`;
+    let learningData = JSON.parse(localStorage.getItem('ai_learning') || '{}');
+    if (!learningData[key]) learningData[key] = {};
+    learningData[key][corrected] = (learningData[key][corrected] || 0) + 1;
+    localStorage.setItem('ai_learning', JSON.stringify(learningData));
+}
+
+<span class="comment">// Retrieve learned correction (most frequent)</span>
+function getLearnedCorrection(value, column) {
+    const data = JSON.parse(localStorage.getItem('ai_learning') || '{}');
+    const corrections = data[`${column}:${value.toLowerCase()}`];
+    if (!corrections) return null;
+    const best = Object.entries(corrections).sort((a, b) => b[1] - a[1])[0];
+    return { corrected: best[0], confidence: Math.min(95, 50 + best[1] * 5) };
+}</pre>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>2. Confidence Scoring System</h3>
+                    <span class="mono" style="color:var(--accent)">Auto-Apply vs Review</span>
+                </div>
+                <div class="grid-2" style="margin-top: 12px;">
+                    <div class="conf-card high">
+                        <h4>High Confidence (≥ 90%)</h4>
+                        <ul class="detail-list">
+                            <li>Dictionary match → <span class="hl-ok">95%</span></li>
+                            <li>Levenshtein &gt; 90% → <span class="hl-ok">92%</span></li>
+                            <li>Historical correction ≥ 3× → <span class="hl-ok">90%</span></li>
+                        </ul>
+                        <span class="conf-tag">Action: Auto-apply</span>
+                    </div>
+                    <div class="conf-card med">
+                        <h4>Medium Confidence (70–89%)</h4>
+                        <ul class="detail-list">
+                            <li>Levenshtein 60–89%</li>
+                            <li>Historical correction 1–2×</li>
+                            <li>Contextual similarity boost</li>
+                        </ul>
+                        <span class="conf-tag">Action: Show for review</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>3. Chunked Validation — 1,000+ Rows Without Freezing</h3>
+                    <span class="mono" style="color:var(--accent)">Non-Blocking UI</span>
+                </div>
+                <p>Processes rows in 50-row chunks via <code>setTimeout</code> yields to keep the main browser thread responsive under heavy spreadsheets.</p>
+                <div class="code-block">
+                    <span class="lang">JavaScript</span>
+                    <pre>function runValidation(showSummary = false, chunkSize = 50) {
+    const totalRows = data.length;
+    let start = 0;
+
+    const processNextChunk = () => {
+        const end = Math.min(start + chunkSize, totalRows);
+        processRowChunk(start, end);
+        start = end;
+        updateUI();
+        if (start &lt; totalRows) {
+            setTimeout(processNextChunk, 0);
+        } else {
+            recalculateStats();
+            renderTable();
+            renderErrorLog();
+        }
+    };
+    processNextChunk();
+}</pre>
+                </div>
+                <div class="callout">
+                    <span class="hl-ok">Benchmarked:</span> 2,747 rows × 30 columns validated in <b>&lt; 3 seconds</b>.
+                </div>
+            </div>
+        </section>
+
+        <section id="performance">
+            <div class="section-header">
+                <div>
+                    <span class="eyebrow">05 / Optimization</span>
+                    <h2>Performance</h2>
+                </div>
+                <p class="section-sub">Memoization, dirty-cell skipping, and deferred pagination to handle multi-thousand-row files smoothly.</p>
+            </div>
+
+            <div class="card">
+                <div class="grid-2">
+                    <div>
+                        <h4>Levenshtein Cache</h4>
+                        <p class="small">Memoizes edit-distance scores in a <code>Map</code> to eliminate redundant string comparisons across repeated values.</p>
+                        <div class="code-block"><pre>const levenshteinCache = new Map();</pre></div>
+                    </div>
+                    <div>
+                        <h4>Cell Validation Key</h4>
+                        <p class="small">Hashes each cell's value, rule string, and edit flag—unchanged cells are skipped during re-validation.</p>
+                        <div class="code-block"><pre>function getCellValidationKey(row, colIdx, value, ruleStr) {
+    return [value, ruleStr, row[`_user_edited_${colIdx}`]].join('|');
+}</pre></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>Deferred DataTable Pagination</h3>
+                    <span class="mono" style="color:var(--accent)">50 Rows / Viewport</span>
+                </div>
+                <p>Renders only <b>50 rows</b> in the DOM at a time with <code>deferRender: true</code>, preventing browser sluggishness on 2,000+ row datasets.</p>
+                <div class="code-block">
+                    <span class="lang">JavaScript</span>
+                    <pre>$('#previewTable').DataTable({
+    scrollY: "550px",
+    scrollX: true,
+    paging: true,
+    pageLength: 50,
+    deferRender: true
+});</pre>
+                </div>
+            </div>
+        </section>
+
+        <section id="impact">
+            <div class="section-header">
+                <div>
+                    <span class="eyebrow">06 / Results</span>
+                    <h2>Business Impact</h2>
+                </div>
+                <p class="section-sub">Measured against real UMT workloads: 70+ modules × 500–1,000 rows across 5–10 annual validation cycles.</p>
+            </div>
+
+            <div class="card">
+                <p>Before R-VIS, validation was completely manual — staff opened each Excel sheet, scanned rows by eye, fixed typos individually, and checked institutional formats by hand.</p>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Metric</th>
+                                <th>Manual Excel Process</th>
+                                <th>R-VIS System</th>
+                                <th>Improvement</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><b>Validation Time (70 modules)</b></td>
+                                <td>~2–3 weeks <span class="small">(1–2 hrs/file)</span></td>
+                                <td><b>~10 minutes</b></td>
+                                <td><span class="hl-accent">~2,000× faster</span></td>
+                            </tr>
+                            <tr>
+                                <td><b>New Module Setup</b></td>
+                                <td>2–3 days <span class="small">(template + rules)</span></td>
+                                <td><b>5 minutes</b></td>
+                                <td><span class="hl-ok">~600× faster</span></td>
+                            </tr>
+                            <tr>
+                                <td><b>Error Detection</b></td>
+                                <td>~70% accuracy <span class="small">(manual scan)</span></td>
+                                <td><b>~99% accuracy</b></td>
+                                <td><span class="hl-ok">+41% accuracy</span></td>
+                            </tr>
+                            <tr>
+                                <td><b>Training Time</b></td>
+                                <td>2–3 days per person</td>
+                                <td><b>10 minutes</b></td>
+                                <td><span class="hl-ok">~98% reduction</span></td>
+                            </tr>
+                            <tr>
+                                <td><b>Data Privacy</b></td>
+                                <td>Email / shared drives</td>
+                                <td><b>100% client-side</b></td>
+                                <td><span class="hl-ok">Zero server leak</span></td>
+                            </tr>
+                            <tr>
+                                <td><b>Staff Needed</b></td>
+                                <td>2–3 dedicated staff</td>
+                                <td><b>1 staff (part-time)</b></td>
+                                <td><span class="hl-ok">50–70% saved</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="impact-banner">
+                <div class="grid-3">
+                    <div><div class="big-num">70+</div><div class="big-label">Modules Supported</div></div>
+                    <div><div class="big-num">~10 min</div><div class="big-label">Institutional Validation</div></div>
+                    <div><div class="big-num">1</div><div class="big-label">Master Engine Script</div></div>
+                </div>
+            </div>
+        </section>
+
+        <footer>
+            <span>Built for Universiti Malaysia Terengganu · R-VIS Technical Showcase</span>
+            <span class="mono">rvis.runsonpotato.dev</span>
+        </footer>
+    </div>
+
+    <div class="lightbox" id="lightbox" aria-hidden="true">
+        <img id="lightbox-img" src="" alt="">
+        <div class="lightbox-cap" id="lightbox-cap"></div>
+    </div>
+
+    <script>
+    (function () {
+        var root = document.documentElement;
+        var btn = document.getElementById('theme-toggle');
+        var label = document.getElementById('theme-label');
+        var icon = document.getElementById('theme-icon');
+        var SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
+        var MOON = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+        function sync() {
+            var isLight = root.getAttribute('data-theme') === 'light';
+            label.textContent = isLight ? 'Dark' : 'Light';
+            icon.innerHTML = isLight ? MOON : SUN;
+        }
+        sync();
+        btn.addEventListener('click', function () {
+            var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+            root.setAttribute('data-theme', next);
+            try { localStorage.setItem('potato-v3-theme', next); } catch (e) {}
+            sync();
+        });
+
+        var lb = document.getElementById('lightbox');
+        var lbImg = document.getElementById('lightbox-img');
+        var lbCap = document.getElementById('lightbox-cap');
+        document.querySelectorAll('.screenshot').forEach(function (box) {
+            box.addEventListener('click', function () {
+                var img = box.querySelector('img');
+                var cap = box.querySelector('.caption');
+                if (!img) return;
+                lbImg.src = img.src;
+                lbImg.alt = img.alt;
+                lbCap.textContent = cap ? cap.textContent + ' — Click or press Esc to close' : '';
+                lb.classList.add('open');
+                lb.setAttribute('aria-hidden', 'false');
+            });
+        });
+        function close() { lb.classList.remove('open'); lb.setAttribute('aria-hidden', 'true'); }
+        lb.addEventListener('click', close);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+
+        var pb = document.getElementById('scroll-progress');
+        function updProg() {
+            var m = document.documentElement.scrollHeight - window.innerHeight;
+            if (pb) pb.style.transform = 'scaleX(' + (m > 0 ? Math.min(1, Math.max(0, window.scrollY / m)) : 0).toFixed(4) + ')';
+        }
+        window.addEventListener('scroll', updProg, { passive: true });
+        updProg();
+        if ('IntersectionObserver' in window) {
+            var obs = new IntersectionObserver(function (es) {
+                es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.remove('pre-reveal'); obs.unobserve(e.target); } });
+            }, { threshold: 0.06 });
+            document.querySelectorAll('section').forEach(function (s) { s.classList.add('pre-reveal'); obs.observe(s); });
+        }
+    })();
+    </script>
+</body>
+</html>
