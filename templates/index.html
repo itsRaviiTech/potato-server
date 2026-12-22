@@ -1286,6 +1286,215 @@
         }
         .cat-form input:focus { border-color: var(--accent); }
 
+        /* --- FLOATING SILK//BREAK MINI-GAME WINDOW --- */
+        .silk-dock {
+            position: fixed;
+            left: 22px;
+            bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+            z-index: 340;
+            pointer-events: none;
+        }
+        .silk-card {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            width: min(318px, calc(100vw - 116px));
+            background: var(--surface);
+            backdrop-filter: blur(18px) saturate(1.25);
+            -webkit-backdrop-filter: blur(18px) saturate(1.25);
+            border: 1px solid var(--accent-border);
+            border-radius: 16px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(16, 185, 129, 0.08);
+            overflow: hidden;
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(22px) scale(0.94);
+            transform-origin: bottom left;
+            transition: transform 0.36s var(--ease-out), opacity 0.28s ease;
+        }
+        .silk-card.open {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            pointer-events: auto;
+        }
+        .silk-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 9px 12px;
+            background: var(--surface-2);
+            border-bottom: 1px solid var(--border);
+        }
+        .silk-bar-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            color: var(--accent);
+            text-transform: uppercase;
+        }
+        .silk-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 8px var(--accent);
+            animation: silkPulse 2s ease-in-out infinite;
+        }
+        @keyframes silkPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.8); }
+        }
+        .silk-close {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-muted);
+            width: 24px;
+            height: 24px;
+            border-radius: 7px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            transition: color 0.15s, background 0.15s, border-color 0.15s;
+        }
+        .silk-close:hover {
+            color: var(--text);
+            background: var(--bg);
+            border-color: var(--border);
+        }
+        .silk-body {
+            padding: 13px 14px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+        .silk-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .silk-title {
+            font-family: var(--font-display);
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text);
+        }
+        .silk-title span { color: var(--accent); }
+        .silk-ascii {
+            font-family: var(--font-mono);
+            font-size: 10.5px;
+            color: var(--accent);
+            background: var(--accent-soft);
+            border: 1px solid var(--accent-border);
+            padding: 2px 7px;
+            border-radius: 6px;
+            white-space: nowrap;
+        }
+        .silk-desc {
+            font-size: 12.5px;
+            line-height: 1.48;
+            color: var(--text-secondary);
+        }
+        .silk-meta {
+            font-family: var(--font-mono);
+            font-size: 10.5px;
+            color: var(--text-muted);
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 6px 9px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .silk-meta b { color: var(--accent-2); font-weight: 600; }
+        .silk-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 2px;
+        }
+        .silk-play-btn {
+            flex: 1;
+            min-height: 36px;
+            padding: 7px 12px;
+            font-size: 12.5px;
+            font-weight: 600;
+            border-radius: 10px;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            background: var(--accent);
+            color: #03150E;
+            border: 1px solid var(--accent);
+            box-shadow: 0 6px 20px rgba(16, 185, 129, 0.28);
+            transition: transform 0.2s var(--ease-out), box-shadow 0.2s, filter 0.2s;
+        }
+        .silk-play-btn:hover {
+            transform: translateY(-1px);
+            filter: brightness(1.06);
+            box-shadow: 0 10px 26px rgba(16, 185, 129, 0.38);
+        }
+        .silk-later-btn {
+            min-height: 36px;
+            padding: 7px 11px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            border-radius: 10px;
+            background: var(--surface-2);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            cursor: pointer;
+            transition: color 0.18s, border-color 0.18s;
+        }
+        .silk-later-btn:hover { color: var(--text); border-color: var(--border-strong); }
+        .silk-pill {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(10px) scale(0.95);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 14px;
+            border-radius: 999px;
+            background: var(--surface);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid var(--accent-border);
+            color: var(--text);
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+            transition: transform 0.24s var(--ease-out), opacity 0.22s ease, border-color 0.2s;
+        }
+        .silk-pill.show {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            pointer-events: auto;
+        }
+        .silk-pill:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent);
+        }
+        .silk-pill span { color: var(--accent); }
+
         footer {
             padding-top: 24px;
             border-top: 1px solid var(--border);
@@ -1357,6 +1566,12 @@
             .cat-btn { width: 64px; height: 64px; }
             .cat-svg { width: 50px; height: 50px; }
             .cat-bubble { font-size: 10.5px; max-width: 195px; padding: 6px 11px; }
+            .silk-dock { left: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+            .silk-card { width: min(290px, calc(100vw - 94px)); }
+            .silk-body { padding: 11px 12px 12px; gap: 7px; }
+            .silk-title { font-size: 14.5px; }
+            .silk-desc { font-size: 11.8px; }
+            .silk-pill { padding: 8px 12px; font-size: 10.8px; }
             .cat-popover {
                 left: 8px; right: 8px;
                 bottom: calc(8px + env(safe-area-inset-bottom, 0px));
@@ -1822,6 +2037,34 @@
             <input type="text" id="cat-input" placeholder="Chat with Mochi or ask about Ravi..." autocomplete="off" />
             <button type="submit" class="btn btn-primary" style="min-height:36px; padding:7px 14px; font-size:12px;">Send</button>
         </form>
+    </div>
+
+    <!-- FLOATING SILK//BREAK MINI-GAME POPUP -->
+    <div class="silk-dock" id="silk-dock">
+        <aside class="silk-card" id="silk-card" role="dialog" aria-label="Play SILK//BREAK mini-game" aria-hidden="true">
+            <div class="silk-bar">
+                <span class="silk-bar-left"><i class="silk-dot"></i> Live Arcade // Node 01</span>
+                <button type="button" class="silk-close" id="silk-close" aria-label="Minimize SILK//BREAK popup" title="Minimize">✕</button>
+            </div>
+            <div class="silk-body">
+                <div class="silk-head">
+                    <div class="silk-title">SILK<span>//</span>BREAK</div>
+                    <span class="silk-ascii">@ ▸ /⚡/ ▸ ◈</span>
+                </div>
+                <p class="silk-desc">Take a break &amp; play my ASCII parkour + Q/W/E/R combo arena running live on this S22 Ultra.</p>
+                <div class="silk-meta" id="silk-meta">
+                    <span>Leaderboard</span>
+                    <b id="silk-top-score">Live on SQLite</b>
+                </div>
+                <div class="silk-actions">
+                    <a class="silk-play-btn" href="/silkbreak/" target="_blank" rel="noopener">▶ Play SILK//BREAK ↗</a>
+                    <button type="button" class="silk-later-btn" id="silk-later">Later</button>
+                </div>
+            </div>
+        </aside>
+        <button type="button" class="silk-pill" id="silk-pill" aria-label="Open SILK//BREAK mini-game launcher">
+            <i class="silk-dot"></i> Play <span>SILK//BREAK</span>
+        </button>
     </div>
 
     <!-- INTERACTIVE 4-MOOD CAT MASCOT DOCK -->
@@ -2760,6 +3003,51 @@
             if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText('ravibahalu@gmail.com').then(done).catch(done);
             else done();
         });
+
+        /* --- 9. FLOATING SILK//BREAK POPUP WINDOW --- */
+        var silkCard = document.getElementById('silk-card');
+        var silkPill = document.getElementById('silk-pill');
+        var silkTopScore = document.getElementById('silk-top-score');
+        var SILK_DISMISS_KEY = 'potato-silk-dismissed';
+
+        function openSilkPopup() {
+            if (!silkCard || !silkPill) return;
+            silkPill.classList.remove('show');
+            silkCard.classList.add('open');
+            silkCard.setAttribute('aria-hidden', 'false');
+            try { sessionStorage.removeItem(SILK_DISMISS_KEY); } catch (e) {}
+        }
+        function collapseSilkPopup() {
+            if (!silkCard || !silkPill) return;
+            silkCard.classList.remove('open');
+            silkCard.setAttribute('aria-hidden', 'true');
+            setTimeout(function () { silkPill.classList.add('show'); }, 180);
+            try { sessionStorage.setItem(SILK_DISMISS_KEY, '1'); } catch (e) {}
+        }
+
+        var silkCloseBtn = document.getElementById('silk-close');
+        var silkLaterBtn = document.getElementById('silk-later');
+        if (silkCloseBtn) silkCloseBtn.addEventListener('click', collapseSilkPopup);
+        if (silkLaterBtn) silkLaterBtn.addEventListener('click', collapseSilkPopup);
+        if (silkPill) silkPill.addEventListener('click', openSilkPopup);
+
+        fetch('/api/silkbreak/scores').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+            if (!d || !silkTopScore) return;
+            if (d.entries && d.entries.length) {
+                var top = d.entries[0];
+                silkTopScore.textContent = '#' + 1 + ' ' + top.handle + ' · ' + Number(top.score).toLocaleString();
+            } else {
+                silkTopScore.textContent = 'No runs yet — claim #1!';
+            }
+        }).catch(function () {});
+
+        var wasDismissed = false;
+        try { wasDismissed = sessionStorage.getItem(SILK_DISMISS_KEY) === '1'; } catch (e) {}
+        if (wasDismissed) {
+            if (silkPill) silkPill.classList.add('show');
+        } else {
+            setTimeout(openSilkPopup, 1200);
+        }
     })();
     </script>
 </body>
