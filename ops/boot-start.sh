@@ -5,6 +5,11 @@
 # ============================================================
 set -u
 
+if [ -d "/data/data/com.termux/files/usr/bin" ]; then
+  export PREFIX="/data/data/com.termux/files/usr"
+  export PATH="$PREFIX/bin:$PATH"
+fi
+
 OPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG_FILE="$OPS_DIR/logs/boot.log"
 mkdir -p "$OPS_DIR/logs"
@@ -13,7 +18,7 @@ log() {
   printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" >> "$LOG_FILE"
 }
 
-log "=== Termux:Boot triggered ==="
+log "=== Termux:Boot triggered (PATH=$PATH) ==="
 
 # 1. Hold CPU wake-lock immediately so Android Doze doesn't sleep the boot sequence
 if command -v termux-wake-lock >/dev/null 2>&1; then
@@ -38,6 +43,7 @@ while [ "$i" -lt 35 ]; do
   i=$((i + 1))
 done
 
-# 4. Launch the self-healing PoTaTO watchdog
-"$OPS_DIR/potato-ctl.sh" start >> "$LOG_FILE" 2>&1 || log "potato-ctl start returned non-zero"
+# 4. Launch the self-healing PoTaTO watchdog via explicit bash (no /usr/bin/env dependency)
+BASH_BIN="$(command -v bash || echo /data/data/com.termux/files/usr/bin/bash)"
+"$BASH_BIN" "$OPS_DIR/potato-ctl.sh" start >> "$LOG_FILE" 2>&1 || log "potato-ctl start returned non-zero"
 log "=== Termux:Boot finished ==="
