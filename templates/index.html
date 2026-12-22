@@ -1481,6 +1481,7 @@
                         <button type="button" class="t-chip" data-cmd="rvis">rvis ↗</button>
                         <button type="button" class="t-chip" data-cmd="rag">rag ↗</button>
                         <button type="button" class="t-chip" data-cmd="qrgen">qrgen ↗</button>
+                        <button type="button" class="t-chip" data-cmd="silkbreak">silkbreak ↗</button>
                         <button type="button" class="t-chip" data-cmd="matrix">matrix</button>
                         <button type="button" class="t-chip" data-cmd="meow">meow 🐾</button>
                     </div>
@@ -2301,7 +2302,7 @@
         var termOut = document.getElementById('term-out');
         var termIn = document.getElementById('term-in');
         var cmdHistory = [], histPos = -1;
-        var KNOWN_CMDS = ['help', 'neofetch', 'whoami', 'projects', 'experience', 'skills', 'edu', 'status', 'bench', 'ping', 'kudos', 'rvis', 'rag', 'qrgen', 'matrix', 'theme', 'ask', 'meow', 'hire', 'clear', 'cat resume.txt'];
+        var KNOWN_CMDS = ['help', 'neofetch', 'whoami', 'projects', 'experience', 'skills', 'edu', 'status', 'bench', 'ping', 'kudos', 'rvis', 'rag', 'qrgen', 'silkbreak', 'play', 'matrix', 'theme', 'ask', 'meow', 'hire', 'clear', 'cat resume.txt'];
 
         termOut.addEventListener('click', function (e) {
             if (!e.target.closest('button') && !window.getSelection().toString()) termIn.focus();
@@ -2365,7 +2366,7 @@
                     '<span class="t-white">cat resume.txt</span> — concise recruiter summary<br>' +
                     '<span class="t-white">status</span> / <span class="t-white">bench</span> / <span class="t-white">ping</span> — live S22 Ultra telemetry &amp; CPU test<br>' +
                     '<span class="t-white">kudos</span> — power the potato (+1W in SQLite)<br>' +
-                    '<span class="t-white">rvis</span> / <span class="t-white">rag</span> / <span class="t-white">qrgen</span> — launch live subdomain projects<br>' +
+                    '<span class="t-white">rvis</span> / <span class="t-white">rag</span> / <span class="t-white">qrgen</span> / <span class="t-white">silkbreak</span> — launch live apps &amp; ASCII arena<br>' +
                     '<span class="t-white">ask &lt;query&gt;</span> — live hybrid BM25+cosine search<br>' +
                     '<span class="t-white">matrix</span> / <span class="t-white">meow</span> / <span class="t-white">theme</span> — animations &amp; Mochi'
                 );
@@ -2418,6 +2419,11 @@
                 var target = isLocal ? ('/' + head + '/') : ('https://' + head + '.runsonpotato.dev');
                 window.open(target, '_blank');
                 appendBlock(cmd, 'Launching <span style="color:#34D399">' + target + '</span> in a new tab...');
+                return;
+            }
+            if (head === 'silkbreak' || head === 'play') {
+                window.open('/silkbreak/', '_blank');
+                appendBlock(cmd, 'Launching <span style="color:#34D399">/silkbreak/</span> (SILK//BREAK ASCII Arena) in a new tab...');
                 return;
             }
             if (head === 'kudos' || head === 'watt') {

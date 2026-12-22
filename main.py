@@ -219,6 +219,19 @@ def init_db():
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS silkbreak_scores (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                handle TEXT NOT NULL,
+                score INTEGER NOT NULL,
+                wave INTEGER NOT NULL,
+                peak_rank TEXT NOT NULL DEFAULT 'D',
+                augments INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
         conn.commit()
     finally:
         conn.close()
@@ -508,6 +521,7 @@ SUBDOMAIN_SITES = {
     "rvis": os.path.join("sites", "rvis", "index.html"),
     "rag": os.path.join("sites", "rag", "index.html"),
     "qrgen": os.path.join("sites", "qrgen", "index.html"),
+    "silkbreak": os.path.join("sites", "silkbreak", "index.html"),
 }
 
 
@@ -1417,5 +1431,77 @@ async def qr_analytics_overview(qr_id: int | None = None):
             "os": [dict(r) for r in os_rows],
             "countries": [dict(r) for r in country_rows],
         }
+    finally:
+        conn.close()
+
+
+# -------------------------------------------------------------
+# 6. SILK//BREAK — ASCII ARENA ROUTE & SQLITE LEADERBOARD
+# -------------------------------------------------------------
+class SilkBreakScoreInput(BaseModel):
+    handle: str = Field(..., min_length=1, max_length=18)
+    score: int = Field(..., ge=0, le=9_999_999)
+    wave: int = Field(..., ge=1, le=999)
+    peak_rank: str = Field("D", pattern="^(D|C|B|A|S|SSS)$")
+    augments: int = Field(0, ge=0, le=99)
+
+
+@app.get("/silkbreak", response_class=HTMLResponse)
+@app.get("/silkbreak/", response_class=HTMLResponse)
+async def silkbreak_page():
+    return FileResponse(os.path.join("sites", "silkbreak", "index.html"))
+
+
+@app.get("/api/silkbreak/scores")
+async def get_silkbreak_scores():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, handle, score, wave, peak_rank, augments, created_at
+            FROM silkbreak_scores
+            ORDER BY score DESC, wave DESC, id ASC
+            LIMIT 10
+            """
+        ).fetchall()
+        total_runs = conn.execute("SELECT COUNT(*) FROM silkbreak_scores").fetchone()[0]
+        return {"entries": [dict(r) for r in rows], "total_runs": int(total_runs)}
+    finally:
+        conn.close()
+
+
+@app.post("/api/silkbreak/scores")
+async def post_silkbreak_score(body: SilkBreakScoreInput, request: Request):
+    ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "unknown")
+    key = f"silkbreak:{ip}"
+    now = time.time()
+    recent = [t for t in _rate_limit_hits.get(key, []) if now - t < 60]
+    if len(recent) >= 6:
+        raise HTTPException(status_code=429, detail="Easy there—wait a minute before posting another score.")
+    recent.append(now)
+    _rate_limit_hits[key] = recent
+
+    clean_handle = re.sub(r"[^a-zA-Z0-9_\-\.\s]", "", body.handle).strip()[:16]
+    if not clean_handle:
+        raise HTTPException(status_code=400, detail="Please enter a valid player handle.")
+
+    created_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        cur = conn.execute(
+            """
+            INSERT INTO silkbreak_scores (handle, score, wave, peak_rank, augments, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (clean_handle, int(body.score), int(body.wave), body.peak_rank, int(body.augments), created_at),
+        )
+        conn.commit()
+        rank_row = conn.execute(
+            "SELECT COUNT(*) FROM silkbreak_scores WHERE score > ?",
+            (int(body.score),),
+        ).fetchone()
+        position = int(rank_row[0]) + 1 if rank_row else 1
+        return {"ok": True, "id": cur.lastrowid, "position": position, "handle": clean_handle}
     finally:
         conn.close()
