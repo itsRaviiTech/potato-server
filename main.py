@@ -157,6 +157,31 @@ FEATURED_PROJECTS = [
         "repo": "",
         "status": "Hardware Pipeline",
     },
+    {
+        "id": "silk-break",
+        "code": "PRJ_06",
+        "year": "2026",
+        "filter": "systems",
+        "category": "Game Dev / Canvas Engine",
+        "name": "SILK//BREAK — ASCII Parkour & Combo Arena",
+        "highlight": "60fps custom ASCII engine · 4 kits · Live SQLite leaderboard",
+        "architecture": "Fixed-Grid ASCII Canvas Engine → Web Audio Dynamic Synth → Seeded Daily PRNG → FastAPI + SQLite Leaderboard",
+        "description": (
+            "Zero-dependency 60fps ASCII action-platformer fusing Silksong-style aerial pogo parkour "
+            "with League-inspired Q/W/E/R champion kits, 4 dynamic arenas, Hades-style Heat modifiers, "
+            "style-reactive procedural synth music, and live Daily & All-Time leaderboards."
+        ),
+        "highlights": [
+            "4 distinct champions (Threadblade, Void Reaver, Railgunner, Shadow Weaver) with unique Q/W/E/R mechanics and strict-grid directional ASCII art.",
+            "Dynamic real-time lighting on an animated ASCII wave backdrop, bouncing spark physics, moving/crumbling platforms, and tactical enemy AI.",
+            "Deterministic Daily Challenge seeds, Heat score multipliers, and rate-limited SQLite leaderboards hosted on Potato Node 01.",
+        ],
+        "stack": ["HTML5 Canvas", "Vanilla JS", "Web Audio API", "FastAPI", "SQLite", "ASCII Art"],
+        "url": "https://runsonpotato.dev/silkbreak/",
+        "local_url": "/silkbreak/",
+        "repo": "https://github.com/itsRaviiTech/potato-server",
+        "status": "Live · Playable",
+    },
 ]
 
 
@@ -228,10 +253,22 @@ def init_db():
                 wave INTEGER NOT NULL,
                 peak_rank TEXT NOT NULL DEFAULT 'D',
                 augments INTEGER NOT NULL DEFAULT 0,
+                map_name TEXT NOT NULL DEFAULT 'LOOM',
+                kit TEXT NOT NULL DEFAULT 'THREAD',
                 created_at TEXT NOT NULL
             )
             """
         )
+        # Safe additive migration for existing potato.db instances
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(silkbreak_scores)").fetchall()}
+        if "map_name" not in cols:
+            conn.execute("ALTER TABLE silkbreak_scores ADD COLUMN map_name TEXT NOT NULL DEFAULT 'LOOM'")
+        if "kit" not in cols:
+            conn.execute("ALTER TABLE silkbreak_scores ADD COLUMN kit TEXT NOT NULL DEFAULT 'THREAD'")
+        if "heat" not in cols:
+            conn.execute("ALTER TABLE silkbreak_scores ADD COLUMN heat INTEGER NOT NULL DEFAULT 0")
+        if "daily_date" not in cols:
+            conn.execute("ALTER TABLE silkbreak_scores ADD COLUMN daily_date TEXT NOT NULL DEFAULT ''")
         conn.commit()
     finally:
         conn.close()
@@ -1444,6 +1481,10 @@ class SilkBreakScoreInput(BaseModel):
     wave: int = Field(..., ge=1, le=999)
     peak_rank: str = Field("D", pattern="^(D|C|B|A|S|SSS)$")
     augments: int = Field(0, ge=0, le=99)
+    map_name: str = Field("LOOM", max_length=16)
+    kit: str = Field("THREAD", max_length=16)
+    heat: int = Field(0, ge=0, le=200)
+    daily_date: str = Field("", max_length=16)
 
 
 @app.get("/silkbreak", response_class=HTMLResponse)
@@ -1453,20 +1494,37 @@ async def silkbreak_page():
 
 
 @app.get("/api/silkbreak/scores")
-async def get_silkbreak_scores():
+async def get_silkbreak_scores(daily: str | None = None):
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
-        rows = conn.execute(
-            """
-            SELECT id, handle, score, wave, peak_rank, augments, created_at
-            FROM silkbreak_scores
-            ORDER BY score DESC, wave DESC, id ASC
-            LIMIT 10
-            """
-        ).fetchall()
-        total_runs = conn.execute("SELECT COUNT(*) FROM silkbreak_scores").fetchone()[0]
-        return {"entries": [dict(r) for r in rows], "total_runs": int(total_runs)}
+        clean_daily = re.sub(r"[^0-9\-]", "", (daily or "").strip())[:10]
+        if clean_daily:
+            rows = conn.execute(
+                """
+                SELECT id, handle, score, wave, peak_rank, augments, map_name, kit, heat, daily_date, created_at
+                FROM silkbreak_scores
+                WHERE daily_date = ?
+                ORDER BY score DESC, wave DESC, id ASC
+                LIMIT 10
+                """,
+                (clean_daily,),
+            ).fetchall()
+            total_runs = conn.execute(
+                "SELECT COUNT(*) FROM silkbreak_scores WHERE daily_date = ?",
+                (clean_daily,),
+            ).fetchone()[0]
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, handle, score, wave, peak_rank, augments, map_name, kit, heat, daily_date, created_at
+                FROM silkbreak_scores
+                ORDER BY score DESC, wave DESC, id ASC
+                LIMIT 10
+                """
+            ).fetchall()
+            total_runs = conn.execute("SELECT COUNT(*) FROM silkbreak_scores").fetchone()[0]
+        return {"entries": [dict(r) for r in rows], "total_runs": int(total_runs), "daily": clean_daily}
     finally:
         conn.close()
 
@@ -1485,23 +1543,34 @@ async def post_silkbreak_score(body: SilkBreakScoreInput, request: Request):
     clean_handle = re.sub(r"[^a-zA-Z0-9_\-\.\s]", "", body.handle).strip()[:16]
     if not clean_handle:
         raise HTTPException(status_code=400, detail="Please enter a valid player handle.")
+    clean_map = re.sub(r"[^A-Za-z0-9_\-]", "", body.map_name).upper()[:12] or "LOOM"
+    clean_kit = re.sub(r"[^A-Za-z0-9_\-]", "", body.kit).upper()[:12] or "THREAD"
+    clean_daily = re.sub(r"[^0-9\-]", "", (body.daily_date or "").strip())[:10]
+    if clean_daily and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", clean_daily):
+        clean_daily = ""
 
     created_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
     conn = sqlite3.connect(DB_PATH)
     try:
         cur = conn.execute(
             """
-            INSERT INTO silkbreak_scores (handle, score, wave, peak_rank, augments, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO silkbreak_scores (handle, score, wave, peak_rank, augments, map_name, kit, heat, daily_date, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (clean_handle, int(body.score), int(body.wave), body.peak_rank, int(body.augments), created_at),
+            (clean_handle, int(body.score), int(body.wave), body.peak_rank, int(body.augments), clean_map, clean_kit, int(body.heat), clean_daily, created_at),
         )
         conn.commit()
-        rank_row = conn.execute(
-            "SELECT COUNT(*) FROM silkbreak_scores WHERE score > ?",
-            (int(body.score),),
-        ).fetchone()
+        if clean_daily:
+            rank_row = conn.execute(
+                "SELECT COUNT(*) FROM silkbreak_scores WHERE daily_date = ? AND score > ?",
+                (clean_daily, int(body.score)),
+            ).fetchone()
+        else:
+            rank_row = conn.execute(
+                "SELECT COUNT(*) FROM silkbreak_scores WHERE score > ?",
+                (int(body.score),),
+            ).fetchone()
         position = int(rank_row[0]) + 1 if rank_row else 1
-        return {"ok": True, "id": cur.lastrowid, "position": position, "handle": clean_handle}
+        return {"ok": True, "id": cur.lastrowid, "position": position, "handle": clean_handle, "daily": clean_daily}
     finally:
         conn.close()
