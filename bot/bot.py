@@ -33,6 +33,7 @@ from bot.tools import (
     pop_due_reminders,
     run_agent_turn,
     tool_create_qr,
+    tool_llm_diagnostics,
     tool_recruiter_pings,
     tool_restart_service,
     tool_server_status,
@@ -193,6 +194,11 @@ async def on_message(message: discord.Message) -> None:
 
     if low in ("!status", "status", "battery"):
         out = await asyncio.to_thread(tool_server_status)
+        await send_chunked(message, out)
+        return
+
+    if low == "!llm":
+        out = await asyncio.to_thread(tool_llm_diagnostics)
         await send_chunked(message, out)
         return
 

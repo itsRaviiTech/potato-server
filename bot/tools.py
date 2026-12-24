@@ -460,6 +460,17 @@ def tool_web_search(query: str, max_results: int = 3) -> list[dict]:
 # -------------------------------------------------------------
 # 4. COMPACT MICRO-AGENT ROUTER & MULTI-BACKEND LLM CLIENT
 # -------------------------------------------------------------
+def _list_ollama_models(base_url: str) -> list[str]:
+    try:
+        root = re.sub(r"/v1/?$", "", base_url.rstrip("/"))
+        req = urllib.request.Request(f"{root}/api/tags", headers={"User-Agent": "potato-bot/2.0"})
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return [m["name"] for m in (data.get("models") or []) if isinstance(m, dict) and m.get("name")]
+    except Exception:
+        return []
+
+
 def _call_openai_compat(base_url: str, api_key: str, model: str, messages: list[dict]) -> str | None:
     endpoint = base_url.rstrip("/")
     if not endpoint.endswith("/chat/completions"):
@@ -468,7 +479,7 @@ def _call_openai_compat(base_url: str, api_key: str, model: str, messages: list[
         {
             "model": model,
             "messages": messages,
-            "max_tokens": 260,
+            "max_tokens": 320,
             "temperature": 0.4,
         }
     ).encode("utf-8")
@@ -476,7 +487,7 @@ def _call_openai_compat(base_url: str, api_key: str, model: str, messages: list[
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=35) as resp:
+    with urllib.request.urlopen(req, timeout=65) as resp:
         data = json.loads(resp.read().decode("utf-8"))
         choices = data.get("choices") or []
         if choices:
@@ -497,19 +508,35 @@ def _call_gemini(api_key: str, model: str, system_prompt: str, history: list[dic
         {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
-            "generationConfig": {"temperature": 0.5, "maxOutputTokens": 280},
+            "generationConfig": {"temperature": 0.5, "maxOutputTokens": 800},
         }
     ).encode("utf-8")
     req = urllib.request.Request(endpoint, data=payload, headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with urllib.request.urlopen(req, timeout=20) as resp:
         data = json.loads(resp.read().decode("utf-8"))
         cands = data.get("candidates") or []
         if cands:
             parts = ((cands[0].get("content") or {}).get("parts")) or []
-            text = "".join(p.get("text", "") for p in parts).strip()
+            text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
             if text:
                 return text
     return None
+
+
+def tool_llm_diagnostics() -> str:
+    llm_base = os.environ.get("LLM_BASE_URL", "").strip() or "http://127.0.0.1:11434/v1"
+    llm_model = os.environ.get("LLM_MODEL", "qwen2.5:1.5b").strip()
+    models = _list_ollama_models(llm_base)
+    has_gem = bool(os.environ.get("GEMINI_API_KEY", "").strip())
+    gem_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    lines = [
+        "**PoTaTO LLM Diagnostics:**",
+        f"• `LLM_BASE_URL`: `{llm_base}`",
+        f"• `LLM_MODEL`: `{llm_model}`",
+        f"• Ollama models found: `{', '.join(models) if models else 'none (run: ollama pull qwen2.5:1.5b)'}`",
+        f"• `GEMINI_API_KEY`: `{'configured (' + gem_model + ')' if has_gem else 'not set'}`",
+    ]
+    return "\n".join(lines)
 
 
 def run_agent_turn(
@@ -571,21 +598,37 @@ def run_agent_turn(
 
     history = get_history(channel_id, limit=4)
 
-    # Try 1: Local Ollama / llama-server (if configured & reachable)
+    # Try 1: Local Ollama / llama-server (auto-detects installed Ollama model if LLM_MODEL isn't pulled)
     reply: str | None = None
     brain = "edge-tools"
+    errors: list[str] = []
     llm_base = os.environ.get("LLM_BASE_URL", "").strip()
+    if not llm_base and os.environ.get("LLM_ENABLED", "").strip().lower() in ("1", "true", "yes"):
+        llm_base = "http://127.0.0.1:11434/v1"
     llm_model = os.environ.get("LLM_MODEL", "qwen2.5:1.5b").strip()
     llm_key = os.environ.get("LLM_API_KEY", "potato").strip()
 
     if llm_base:
+        msgs = [{"role": "system", "content": system_prompt}] + history + [{"role": "user", "content": user_text}]
+        chosen_model = llm_model
+        avail = _list_ollama_models(llm_base)
+        if avail and chosen_model not in avail:
+            # Match prefix (e.g. qwen2.5:1.5b vs qwen2.5:1.5b-instruct) or fall back to first installed model
+            pref = [m for m in avail if m.startswith(chosen_model)]
+            chosen_model = pref[0] if pref else avail[0]
         try:
-            msgs = [{"role": "system", "content": system_prompt}] + history + [{"role": "user", "content": user_text}]
-            reply = _call_openai_compat(llm_base, llm_key, llm_model, msgs)
+            reply = _call_openai_compat(llm_base, llm_key, chosen_model, msgs)
             if reply:
-                brain = f"local:{llm_model}"
-        except Exception:
-            reply = None
+                brain = f"local:{chosen_model}"
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:160]
+            err_msg = f"local HTTP {exc.code}: {detail}"
+            errors.append(err_msg)
+            print(f"[llm-err] {err_msg}", flush=True)
+        except Exception as exc:
+            err_msg = f"local: {exc}"
+            errors.append(err_msg)
+            print(f"[llm-err] {err_msg}", flush=True)
 
     # Try 2: Gemini API fallback (if configured)
     if not reply:
@@ -596,18 +639,26 @@ def run_agent_turn(
                 reply = _call_gemini(g_key, g_model, system_prompt, history, user_text)
                 if reply:
                     brain = f"gemini:{g_model}"
-            except Exception:
-                reply = None
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")[:160]
+                err_msg = f"gemini HTTP {exc.code}: {detail}"
+                errors.append(err_msg)
+                print(f"[gemini-err] {err_msg}", flush=True)
+            except Exception as exc:
+                err_msg = f"gemini: {exc}"
+                errors.append(err_msg)
+                print(f"[gemini-err] {err_msg}", flush=True)
 
     # Try 3: Clean offline Edge-mode fallback (works with zero LLM running!)
     if not reply:
         if edge_parts:
             reply = "\n\n".join(edge_parts)
         else:
+            err_note = f"\n-# debug: `{'; '.join(errors)[:220]}`" if errors else ""
             reply = (
-                "🥔 **PoTaTO Edge Mode** *(no local Ollama/LLM running right now)*.\n"
-                "All tools still work! Try `!help`, `!status`, `!note <text>`, `!search <query>`, `!web <query>`, `!remind 15m <task>`, `!pings`, or `!qr <url>`.\n"
-                "*(To enable AI chat, install Ollama on Termux and set `LLM_ENABLED=1` in `ops/config.env`, or add `GEMINI_API_KEY`.)*"
+                "🥔 **PoTaTO Edge Mode** *(no local Ollama/LLM responded)*.\n"
+                "All tools still work! Try `!help`, `!llm`, `!status`, `!note <text>`, `!search <query>`, `!web <query>`, `!remind 15m <task>`, `!pings`, or `!qr <url>`."
+                + err_note
             )
 
     append_history(channel_id, "user", user_text)

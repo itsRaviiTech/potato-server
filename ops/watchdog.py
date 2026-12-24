@@ -732,8 +732,15 @@ class PotatoWatchdog:
             self.cfg = load_config()
             new_svcs = self.build_services()
             for old_name in list(self.services.keys()):
-                if old_name not in new_svcs or new_svcs[old_name].cmd != self.services[old_name].cmd:
-                    self.services[old_name].stop(self.log)
+                old_svc = self.services[old_name]
+                new_svc = new_svcs.get(old_name)
+                if (
+                    new_svc is None
+                    or new_svc.cmd != old_svc.cmd
+                    or new_svc.env_extra != old_svc.env_extra
+                    or new_svc.health_url != old_svc.health_url
+                ):
+                    old_svc.stop(self.log)
                     del self.services[old_name]
             for name, svc in new_svcs.items():
                 if name not in self.services:
