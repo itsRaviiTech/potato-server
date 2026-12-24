@@ -221,13 +221,22 @@ cmd_update() {
 
   echo "[PoTaTO] Syntax-checking main.py..."
   "$PYTHON_BIN" -m py_compile "$REPO_DIR/main.py"
+  if [ -f "$REPO_DIR/bot/bot.py" ]; then
+    echo "[PoTaTO] Syntax-checking bot/bot.py..."
+    "$PYTHON_BIN" -m py_compile "$REPO_DIR/bot/bot.py"
+  fi
 
   chmod +x "$OPS_DIR/potato-ctl.sh" "$OPS_DIR/boot-start.sh" "$OPS_DIR/fix-samsung-adb.sh" "$OPS_DIR/watchdog.py" || true
 
   if is_running; then
-    echo "[PoTaTO] Reloading web service without dropping tunnel..."
+    echo "[PoTaTO] Reloading web service without dropping tunnel or LLM..."
     printf '{"action":"restart","service":"web"}\n' > "$CMD_FILE"
     sleep 2
+    if grep -q '"bot"' "$RUN_DIR/status.json" 2>/dev/null; then
+      echo "[PoTaTO] Reloading Discord bot service..."
+      printf '{"action":"restart","service":"bot"}\n' > "$CMD_FILE"
+      sleep 2
+    fi
     "$PYTHON_BIN" "$OPS_DIR/watchdog.py" --status || true
   else
     echo "[PoTaTO] Watchdog not running; starting now..."
@@ -257,11 +266,11 @@ Commands:
   potato install         First-time setup: symlink `potato`, create config.env, install Termux:Boot
   potato start           Acquire wake-lock, ensure sshd, start self-healing watchdog
   potato stop            Gracefully stop watchdog + all managed child processes
-  potato restart [svc]   Restart one service (web|tunnel|bot) or the entire watchdog
+  potato restart [svc]   Restart one service (web|tunnel|llm|bot) or the entire watchdog
   potato reload          Apply changes to ops/config.env without full downtime
   potato status          Show live ANSI dashboard (PIDs, uptime, health, battery, PPK proc count)
-  potato logs [name]     Follow logs (default: web; options: web, tunnel, bot, watchdog)
-  potato update          git pull origin main + syntax check + zero-tunnel-drop web restart
+  potato logs [name]     Follow logs (default: web; options: web, tunnel, llm, bot, watchdog)
+  potato update          git pull origin main + syntax check + zero-tunnel-drop web/bot restart
   potato doctor          Diagnose Android PPK risk, wake-lock, sshd, Termux:Boot, health & battery
   potato config          Edit ops/config.env
 EOF

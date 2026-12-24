@@ -308,6 +308,13 @@ def resolve_python_bin(cfg: dict[str, str]) -> str:
     return sys.executable
 
 
+def split_cmd(cmd_str: str) -> list[str]:
+    parts = shlex.split(cmd_str, posix=not IS_WINDOWS)
+    if IS_WINDOWS:
+        parts = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in ('"', "'") else p for p in parts]
+    return parts
+
+
 class ManagedService:
     def __init__(
         self,
@@ -541,21 +548,67 @@ class PotatoWatchdog:
         cfg = self.cfg
         svcs: dict[str, ManagedService] = {}
         log_max = cfg_int(cfg, "LOG_MAX_BYTES", 2_097_152)
+        py = resolve_python_bin(cfg)
 
-        web_env: dict[str, str] = {}
-        for k in ("DISCORD_WEBHOOK_URL", "LOCAL_LLM_URL", "LOCAL_LLM_MODEL", "LOCAL_LLM_API_KEY", "GEMINI_API_KEY", "GEMINI_MODEL"):
+        llm_enabled = cfg_bool(cfg, "LLM_ENABLED", False)
+        llm_base = cfg.get("LLM_BASE_URL", "").strip()
+        llm_model = cfg.get("LLM_MODEL", "").strip()
+
+        shared_env: dict[str, str] = {}
+        for k in (
+            "DISCORD_WEBHOOK_URL",
+            "DISCORD_BOT_TOKEN",
+            "BOT_ALLOWED_USERS",
+            "OBSIDIAN_VAULT_DIR",
+            "LLM_BASE_URL",
+            "LLM_MODEL",
+            "LLM_API_KEY",
+            "LOCAL_LLM_URL",
+            "LOCAL_LLM_MODEL",
+            "LOCAL_LLM_API_KEY",
+            "GEMINI_API_KEY",
+            "GEMINI_MODEL",
+            "WEB_PORT",
+        ):
             if cfg.get(k):
-                web_env[k] = cfg[k]
+                shared_env[k] = cfg[k]
 
+        # Auto-share local Ollama / llama-server with Mochi on main.py when LLM_ENABLED=1
+        if llm_enabled and llm_base and "LOCAL_LLM_URL" not in shared_env:
+            shared_env["LOCAL_LLM_URL"] = llm_base.rstrip("/") + "/chat/completions"
+            if llm_model:
+                shared_env["LOCAL_LLM_MODEL"] = llm_model
+            if cfg.get("LLM_API_KEY"):
+                shared_env["LOCAL_LLM_API_KEY"] = cfg["LLM_API_KEY"]
+
+        # 1. Local LLM server (Ollama or llama-server) — started first so bot & web can use it
+        if llm_enabled:
+            lcmd = cfg.get("LLM_CMD", "").strip()
+            if lcmd:
+                llm_env: dict[str, str] = {"OLLAMA_KEEP_ALIVE": "5m"}
+                if cfg.get("LLM_HOST"):
+                    llm_env["OLLAMA_HOST"] = cfg["LLM_HOST"]
+                svcs["llm"] = ManagedService(
+                    name="llm",
+                    cmd=split_cmd(lcmd),
+                    workdir=REPO_DIR,
+                    env_extra=llm_env,
+                    health_url=cfg.get("LLM_HEALTH_URL", "").strip() or None,
+                    health_interval=30,
+                    health_fail_limit=3,
+                    startup_grace=15,
+                    log_max_bytes=log_max,
+                )
+
+        # 2. FastAPI Web Server (runsonpotato.dev + all subdomains)
         if cfg_bool(cfg, "WEB_ENABLED", True):
-            py = resolve_python_bin(cfg)
             host = cfg.get("WEB_HOST", "0.0.0.0") or "0.0.0.0"
             port = str(cfg_int(cfg, "WEB_PORT", 8000))
             svcs["web"] = ManagedService(
                 name="web",
                 cmd=[py, "-m", "uvicorn", "main:app", "--host", host, "--port", port],
                 workdir=REPO_DIR,
-                env_extra=web_env,
+                env_extra=shared_env,
                 health_url=cfg.get("HEALTH_URL", f"http://127.0.0.1:{port}/api/health"),
                 health_interval=cfg_int(cfg, "HEALTH_INTERVAL", 20),
                 health_fail_limit=cfg_int(cfg, "HEALTH_FAIL_LIMIT", 3),
@@ -563,28 +616,36 @@ class PotatoWatchdog:
                 log_max_bytes=log_max,
             )
 
+        # 3. Cloudflare Tunnel
         if cfg_bool(cfg, "TUNNEL_ENABLED", False):
             tcmd = cfg.get("TUNNEL_CMD", "").strip()
             if tcmd:
                 svcs["tunnel"] = ManagedService(
                     name="tunnel",
-                    cmd=shlex.split(tcmd, posix=not IS_WINDOWS),
+                    cmd=split_cmd(tcmd),
                     workdir=REPO_DIR,
                     env_extra={},
                     log_max_bytes=log_max,
                 )
 
+        # 4. PoTaTO Discord Micro-Agent Bot (defaults to bot/bot.py inside this repo)
         if cfg_bool(cfg, "BOT_ENABLED", False):
             bcmd = cfg.get("BOT_CMD", "").strip()
             if bcmd:
+                parsed_cmd = split_cmd(bcmd)
+            elif (REPO_DIR / "bot" / "bot.py").exists():
+                parsed_cmd = [py, str(REPO_DIR / "bot" / "bot.py")]
+            else:
+                parsed_cmd = []
+            if parsed_cmd:
                 bdir = Path(cfg.get("BOT_WORKDIR", "").strip() or str(REPO_DIR))
                 if not bdir.exists():
                     bdir = REPO_DIR
                 svcs["bot"] = ManagedService(
                     name="bot",
-                    cmd=shlex.split(bcmd, posix=not IS_WINDOWS),
+                    cmd=parsed_cmd,
                     workdir=bdir,
-                    env_extra=web_env,
+                    env_extra=shared_env,
                     log_max_bytes=log_max,
                 )
 
@@ -706,8 +767,30 @@ class PotatoWatchdog:
         self.log(f"=== PoTaTO Watchdog started (pid={os.getpid()}, termux={IS_TERMUX}) ===")
         self.ensure_sshd()
         self.services = self.build_services()
-        for svc in self.services.values():
+
+        # Start LLM first and briefly wait for its health endpoint before starting bot/web
+        if "llm" in self.services:
+            llm_svc = self.services["llm"]
+            llm_svc.start(self.log)
+            if llm_svc.health_url:
+                for _ in range(24):
+                    if not self.running or llm_svc.proc is None or llm_svc.proc.poll() is not None:
+                        break
+                    ok, ms, _ = probe_http(llm_svc.health_url, timeout=1.5)
+                    if ok:
+                        llm_svc.last_health_ms = ms
+                        llm_svc.last_note = f"healthy ({ms}ms)"
+                        self.log(f"[llm] ready in {ms}ms")
+                        break
+                    time.sleep(0.5)
+
+        for name, svc in self.services.items():
+            if name == "llm":
+                continue
             svc.start(self.log)
+
+        self.write_status()
+        self.last_status_write = time.time()
 
         webhook = self.cfg.get("DISCORD_WEBHOOK_URL", "").strip()
         if webhook:
@@ -861,6 +944,26 @@ def print_doctor() -> int:
         bool(cf_bin) and t_en,
         "Cloudflare Tunnel",
         "managed by watchdog" if (cf_bin and t_en) else ("cloudflared found, set TUNNEL_ENABLED=1 in ops/config.env" if cf_bin else "cloudflared not in PATH"),
+        warn=True,
+    )
+
+    # 5b. Local LLM (Ollama / llama-server)
+    llm_en = cfg_bool(cfg, "LLM_ENABLED", False)
+    llm_hurl = cfg.get("LLM_HEALTH_URL", "http://127.0.0.1:11434/api/tags").strip()
+    if llm_en:
+        lok, lms, ldetail = probe_http(llm_hurl, timeout=2.5) if llm_hurl else (True, 0.0, "enabled")
+        check(lok, "Local LLM (Ollama/llama)", f"ready ({lms}ms)" if lok else f"unreachable ({ldetail})", warn=True)
+    else:
+        has_ollama = shutil.which("ollama") is not None
+        check(False, "Local LLM (Ollama/llama)", "disabled (set LLM_ENABLED=1 when ready)" + (" — ollama binary found" if has_ollama else ""), warn=True)
+
+    # 5c. Discord Bot
+    bot_en = cfg_bool(cfg, "BOT_ENABLED", False)
+    has_tok = bool(cfg.get("DISCORD_BOT_TOKEN", "").strip())
+    check(
+        bot_en and has_tok,
+        "Discord Micro-Agent Bot",
+        "enabled & token configured" if (bot_en and has_tok) else ("set BOT_ENABLED=1 & DISCORD_BOT_TOKEN in ops/config.env"),
         warn=True,
     )
 
