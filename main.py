@@ -806,9 +806,9 @@ _mochi_resolved_gemini: str | None = None
 
 
 def _detect_llm_backend() -> dict:
-    prefer = os.environ.get("LLM_PREFER", "local").strip().lower()
     local_url = os.environ.get("LOCAL_LLM_URL", "").strip()
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    prefer = os.environ.get("LLM_PREFER", "").strip().lower() or ("gemini" if gemini_key else "local")
     local_cfg = {
         "provider": "local-llm",
         "model": os.environ.get("LOCAL_LLM_MODEL", "qwen-local"),
@@ -816,7 +816,7 @@ def _detect_llm_backend() -> dict:
     } if local_url else None
     gemini_cfg = {
         "provider": "gemini",
-        "model": _mochi_resolved_gemini or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite"),
+        "model": _mochi_resolved_gemini or os.environ.get("GEMINI_MODEL", "gemini-3-flash-preview"),
         "key": gemini_key,
     } if gemini_key else None
 
@@ -857,7 +857,16 @@ def _call_local_llm(url: str, model: str, messages: list[dict]) -> str | None:
     return None
 
 
-def _discover_mochi_gemini_model(api_key: str) -> str | None:
+def _mochi_gemini_ver_key(name: str) -> tuple:
+    m = re.search(r"gemini-(\d+)(?:\.(\d+))?", name.lower())
+    major = int(m.group(1)) if m else 0
+    minor = int(m.group(2)) if (m and m.group(2)) else 0
+    is_stable = 1 if ("preview" not in name.lower() and "exp" not in name.lower()) else 0
+    is_base = 1 if name.lower().endswith("-flash") else 0
+    return (major, minor, is_stable, is_base, name)
+
+
+def _discover_mochi_gemini_models(api_key: str) -> list[str]:
     try:
         req = urllib.request.Request(
             f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}",
@@ -871,20 +880,17 @@ def _discover_mochi_gemini_model(api_key: str) -> str | None:
             methods = m.get("supportedGenerationMethods") or []
             if "generateContent" not in methods or "flash" not in name.lower():
                 continue
-            if any(bad in name.lower() for bad in ("audio", "tts", "image", "robotics", "computer-use", "thinking-exp")):
+            if any(bad in name.lower() for bad in ("audio", "tts", "image", "robotics", "computer-use", "live", "embedding")):
                 continue
             cands.append(name)
-        for pref in ("gemini-2.5-flash-lite", "gemini-3-flash", "gemini-3-flash-preview", "gemini-2.0-flash"):
-            for c in cands:
-                if c == pref or c.startswith(pref):
-                    return c
-        return cands[0] if cands else None
+        cands.sort(key=_mochi_gemini_ver_key, reverse=True)
+        return cands
     except Exception:
-        return None
+        return []
 
 
 def _call_gemini(api_key: str, model: str, system_text: str, history: list[dict], user_text: str) -> str | None:
-    """Calls Gemini generateContent REST API using stdlib urllib with auto-404 model discovery."""
+    """Calls Gemini generateContent REST API using stdlib urllib with newest-first auto-404 fallback."""
     global _mochi_resolved_gemini
     active = _mochi_resolved_gemini or model
 
@@ -913,15 +919,29 @@ def _call_gemini(api_key: str, model: str, system_text: str, history: list[dict]
                     return text
         return None
 
+    tried = [active]
     try:
-        return _once(active)
+        res = _once(active)
+        if res:
+            _mochi_resolved_gemini = active
+            return res
     except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            found = _discover_mochi_gemini_model(api_key)
-            if found and found != active:
-                _mochi_resolved_gemini = found
-                return _once(found)
-        raise
+        if exc.code != 404:
+            raise
+
+    for cand in _discover_mochi_gemini_models(api_key)[:6]:
+        if cand in tried:
+            continue
+        tried.append(cand)
+        try:
+            res = _once(cand)
+            if res:
+                _mochi_resolved_gemini = cand
+                return res
+        except urllib.error.HTTPError as exc:
+            if exc.code != 404:
+                raise
+    return None
 
 
 def _tool_recent_guestbook() -> list[dict]:

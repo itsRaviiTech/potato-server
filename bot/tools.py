@@ -474,8 +474,17 @@ def _list_ollama_models(base_url: str) -> list[str]:
         return []
 
 
-def _discover_gemini_model(api_key: str) -> str | None:
-    """Queries Gemini ListModels to auto-select the best available Flash model if default is 404."""
+def _gemini_version_key(name: str) -> tuple:
+    m = re.search(r"gemini-(\d+)(?:\.(\d+))?", name.lower())
+    major = int(m.group(1)) if m else 0
+    minor = int(m.group(2)) if (m and m.group(2)) else 0
+    is_stable = 1 if ("preview" not in name.lower() and "exp" not in name.lower()) else 0
+    is_base_flash = 1 if name.lower().endswith("-flash") else 0
+    return (major, minor, is_stable, is_base_flash, name)
+
+
+def _discover_gemini_models(api_key: str) -> list[str]:
+    """Queries Gemini ListModels and returns candidate Flash models sorted newest-first."""
     try:
         url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
         req = urllib.request.Request(url, headers={"User-Agent": "potato-bot/2.0"})
@@ -487,20 +496,17 @@ def _discover_gemini_model(api_key: str) -> str | None:
             methods = m.get("supportedGenerationMethods") or []
             if "generateContent" not in methods or "flash" not in name.lower():
                 continue
-            if any(bad in name.lower() for bad in ("audio", "tts", "image", "robotics", "computer-use", "thinking-exp")):
+            if any(bad in name.lower() for bad in ("audio", "tts", "image", "robotics", "computer-use", "live", "embedding")):
                 continue
             cands.append(name)
-        for pref in ("gemini-2.5-flash-lite", "gemini-3-flash", "gemini-3-flash-preview", "gemini-2.0-flash"):
-            for c in cands:
-                if c == pref or c.startswith(pref):
-                    return c
-        return cands[0] if cands else None
+        cands.sort(key=_gemini_version_key, reverse=True)
+        return cands
     except Exception:
-        return None
+        return []
 
 
 def _call_ollama_native(base_url: str, model: str, messages: list[dict]) -> str | None:
-    """Uses Ollama's native /api/chat so we can cap num_ctx & num_predict for fast S22 Ultra CPU inference."""
+    """Uses Ollama's native /api/chat tuned for Snapdragon 8 Gen 1 (4 performance cores, compact ctx)."""
     root = re.sub(r"/v1/?$", "", base_url.rstrip("/"))
     endpoint = f"{root}/api/chat"
     payload = json.dumps(
@@ -510,8 +516,9 @@ def _call_ollama_native(base_url: str, model: str, messages: list[dict]) -> str 
             "stream": False,
             "keep_alive": "15m",
             "options": {
-                "num_ctx": 1536,
-                "num_predict": 200,
+                "num_ctx": 1024,
+                "num_predict": 160,
+                "num_thread": 4,
                 "temperature": 0.4,
             },
         }
@@ -577,34 +584,59 @@ def _call_gemini_once(api_key: str, model: str, system_prompt: str, history: lis
 
 def _call_gemini(api_key: str, model: str, system_prompt: str, history: list[dict], user_text: str) -> tuple[str | None, str]:
     global _resolved_gemini_model
-    active_model = _resolved_gemini_model or model
+    tried: list[str] = []
+    first = _resolved_gemini_model or model
+
+    # 1. Try cached/configured model first
     try:
-        return _call_gemini_once(api_key, active_model, system_prompt, history, user_text), active_model
+        res = _call_gemini_once(api_key, first, system_prompt, history, user_text)
+        if res:
+            _resolved_gemini_model = first
+            return res, first
     except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            discovered = _discover_gemini_model(api_key)
-            if discovered and discovered != active_model:
-                _resolved_gemini_model = discovered
-                print(f"[gemini] auto-switched deprecated '{active_model}' -> '{discovered}'", flush=True)
-                return _call_gemini_once(api_key, discovered, system_prompt, history, user_text), discovered
-        raise
+        if exc.code != 404:
+            raise
+        tried.append(first)
+
+    # 2. On 404, iterate newest discovered Flash models until one succeeds
+    last_exc: Exception | None = None
+    for cand in _discover_gemini_models(api_key)[:6]:
+        if cand in tried:
+            continue
+        tried.append(cand)
+        try:
+            res = _call_gemini_once(api_key, cand, system_prompt, history, user_text)
+            if res:
+                _resolved_gemini_model = cand
+                print(f"[gemini] auto-selected working model '{cand}' (skipped {tried[:-1]})", flush=True)
+                return res, cand
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code != 404:
+                raise
+    if last_exc:
+        raise last_exc
+    return None, first
 
 
 def tool_llm_diagnostics() -> str:
     llm_base = os.environ.get("LLM_BASE_URL", "").strip() or "http://127.0.0.1:11434/v1"
     llm_model = os.environ.get("LLM_MODEL", "qwen2.5:1.5b").strip()
-    prefer = os.environ.get("LLM_PREFER", "local").strip().lower()
+    g_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    default_prefer = "gemini" if g_key else "local"
+    prefer = os.environ.get("LLM_PREFER", "").strip().lower() or default_prefer
     models = _list_ollama_models(llm_base)
-    has_gem = bool(os.environ.get("GEMINI_API_KEY", "").strip())
-    gem_model = _resolved_gemini_model or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite").strip()
+    gem_models = _discover_gemini_models(g_key)[:5] if g_key else []
+    gem_model = _resolved_gemini_model or os.environ.get("GEMINI_MODEL", "").strip() or (gem_models[0] if gem_models else "auto")
     lines = [
         "**PoTaTO LLM Diagnostics:**",
         f"• Primary brain (`LLM_PREFER`): `{prefer}` *(switch live with `!brain gemini` or `!brain local`)*",
-        f"• `LLM_BASE_URL`: `{llm_base}`",
-        f"• `LLM_MODEL`: `{llm_model}`",
-        f"• Ollama models found: `{', '.join(models) if models else 'none (run: ollama pull qwen2.5:1.5b)'}`",
-        f"• `GEMINI_API_KEY`: `{'configured (' + gem_model + ')' if has_gem else 'not set'}`",
+        f"• `LLM_BASE_URL`: `{llm_base}` (4-core S22 CPU mode, `num_ctx=1024`)",
+        f"• `LLM_MODEL`: `{llm_model}` | Ollama installed: `{', '.join(models) if models else 'none'}`",
+        f"• `GEMINI_API_KEY`: `{'configured (' + gem_model + ')' if g_key else 'not set'}`",
     ]
+    if gem_models:
+        lines.append(f"• Gemini Flash models on key: `{', '.join(gem_models)}`")
     return "\n".join(lines)
 
 
@@ -667,11 +699,12 @@ def run_agent_turn(
 
     history = get_history(channel_id, limit=4)
 
-    # Multi-backend inference with configurable priority (local <-> gemini) + Ollama native optimization
+    # Multi-backend inference: defaults to fast Gemini if key is set (with local Ollama fallback), or switch via !brain
     reply: str | None = None
     brain = "edge-tools"
     errors: list[str] = []
-    prefer = os.environ.get("LLM_PREFER", "local").strip().lower()
+    g_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    prefer = os.environ.get("LLM_PREFER", "").strip().lower() or ("gemini" if g_key else "local")
     order = ["gemini", "local"] if prefer == "gemini" else ["local", "gemini"]
 
     llm_base = os.environ.get("LLM_BASE_URL", "").strip()
@@ -679,8 +712,7 @@ def run_agent_turn(
         llm_base = "http://127.0.0.1:11434/v1"
     llm_model = os.environ.get("LLM_MODEL", "qwen2.5:1.5b").strip()
     llm_key = os.environ.get("LLM_API_KEY", "potato").strip()
-    g_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    g_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite").strip()
+    g_model = os.environ.get("GEMINI_MODEL", "gemini-3-flash-preview").strip()
 
     for backend in order:
         if reply:
