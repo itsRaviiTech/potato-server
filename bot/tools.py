@@ -460,6 +460,9 @@ def tool_web_search(query: str, max_results: int = 3) -> list[dict]:
 # -------------------------------------------------------------
 # 4. COMPACT MICRO-AGENT ROUTER & MULTI-BACKEND LLM CLIENT
 # -------------------------------------------------------------
+_resolved_gemini_model: str | None = None
+
+
 def _list_ollama_models(base_url: str) -> list[str]:
     try:
         root = re.sub(r"/v1/?$", "", base_url.rstrip("/"))
@@ -471,6 +474,55 @@ def _list_ollama_models(base_url: str) -> list[str]:
         return []
 
 
+def _discover_gemini_model(api_key: str) -> str | None:
+    """Queries Gemini ListModels to auto-select the best available Flash model if default is 404."""
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+        req = urllib.request.Request(url, headers={"User-Agent": "potato-bot/2.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        cands = []
+        for m in data.get("models") or []:
+            name = str(m.get("name", "")).replace("models/", "")
+            methods = m.get("supportedGenerationMethods") or []
+            if "generateContent" not in methods or "flash" not in name.lower():
+                continue
+            if any(bad in name.lower() for bad in ("audio", "tts", "image", "robotics", "computer-use", "thinking-exp")):
+                continue
+            cands.append(name)
+        for pref in ("gemini-2.5-flash-lite", "gemini-3-flash", "gemini-3-flash-preview", "gemini-2.0-flash"):
+            for c in cands:
+                if c == pref or c.startswith(pref):
+                    return c
+        return cands[0] if cands else None
+    except Exception:
+        return None
+
+
+def _call_ollama_native(base_url: str, model: str, messages: list[dict]) -> str | None:
+    """Uses Ollama's native /api/chat so we can cap num_ctx & num_predict for fast S22 Ultra CPU inference."""
+    root = re.sub(r"/v1/?$", "", base_url.rstrip("/"))
+    endpoint = f"{root}/api/chat"
+    payload = json.dumps(
+        {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            "keep_alive": "15m",
+            "options": {
+                "num_ctx": 1536,
+                "num_predict": 200,
+                "temperature": 0.4,
+            },
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(endpoint, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        text = ((data.get("message") or {}).get("content") or "").strip()
+        return text or None
+
+
 def _call_openai_compat(base_url: str, api_key: str, model: str, messages: list[dict]) -> str | None:
     endpoint = base_url.rstrip("/")
     if not endpoint.endswith("/chat/completions"):
@@ -479,7 +531,7 @@ def _call_openai_compat(base_url: str, api_key: str, model: str, messages: list[
         {
             "model": model,
             "messages": messages,
-            "max_tokens": 320,
+            "max_tokens": 220,
             "temperature": 0.4,
         }
     ).encode("utf-8")
@@ -487,7 +539,7 @@ def _call_openai_compat(base_url: str, api_key: str, model: str, messages: list[
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=65) as resp:
+    with urllib.request.urlopen(req, timeout=120) as resp:
         data = json.loads(resp.read().decode("utf-8"))
         choices = data.get("choices") or []
         if choices:
@@ -497,7 +549,7 @@ def _call_openai_compat(base_url: str, api_key: str, model: str, messages: list[
     return None
 
 
-def _call_gemini(api_key: str, model: str, system_prompt: str, history: list[dict], user_text: str) -> str | None:
+def _call_gemini_once(api_key: str, model: str, system_prompt: str, history: list[dict], user_text: str) -> str | None:
     endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
     contents = []
     for turn in history[-4:]:
@@ -523,14 +575,31 @@ def _call_gemini(api_key: str, model: str, system_prompt: str, history: list[dic
     return None
 
 
+def _call_gemini(api_key: str, model: str, system_prompt: str, history: list[dict], user_text: str) -> tuple[str | None, str]:
+    global _resolved_gemini_model
+    active_model = _resolved_gemini_model or model
+    try:
+        return _call_gemini_once(api_key, active_model, system_prompt, history, user_text), active_model
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            discovered = _discover_gemini_model(api_key)
+            if discovered and discovered != active_model:
+                _resolved_gemini_model = discovered
+                print(f"[gemini] auto-switched deprecated '{active_model}' -> '{discovered}'", flush=True)
+                return _call_gemini_once(api_key, discovered, system_prompt, history, user_text), discovered
+        raise
+
+
 def tool_llm_diagnostics() -> str:
     llm_base = os.environ.get("LLM_BASE_URL", "").strip() or "http://127.0.0.1:11434/v1"
     llm_model = os.environ.get("LLM_MODEL", "qwen2.5:1.5b").strip()
+    prefer = os.environ.get("LLM_PREFER", "local").strip().lower()
     models = _list_ollama_models(llm_base)
     has_gem = bool(os.environ.get("GEMINI_API_KEY", "").strip())
-    gem_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    gem_model = _resolved_gemini_model or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite").strip()
     lines = [
         "**PoTaTO LLM Diagnostics:**",
+        f"• Primary brain (`LLM_PREFER`): `{prefer}` *(switch live with `!brain gemini` or `!brain local`)*",
         f"• `LLM_BASE_URL`: `{llm_base}`",
         f"• `LLM_MODEL`: `{llm_model}`",
         f"• Ollama models found: `{', '.join(models) if models else 'none (run: ollama pull qwen2.5:1.5b)'}`",
@@ -598,47 +667,59 @@ def run_agent_turn(
 
     history = get_history(channel_id, limit=4)
 
-    # Try 1: Local Ollama / llama-server (auto-detects installed Ollama model if LLM_MODEL isn't pulled)
+    # Multi-backend inference with configurable priority (local <-> gemini) + Ollama native optimization
     reply: str | None = None
     brain = "edge-tools"
     errors: list[str] = []
+    prefer = os.environ.get("LLM_PREFER", "local").strip().lower()
+    order = ["gemini", "local"] if prefer == "gemini" else ["local", "gemini"]
+
     llm_base = os.environ.get("LLM_BASE_URL", "").strip()
     if not llm_base and os.environ.get("LLM_ENABLED", "").strip().lower() in ("1", "true", "yes"):
         llm_base = "http://127.0.0.1:11434/v1"
     llm_model = os.environ.get("LLM_MODEL", "qwen2.5:1.5b").strip()
     llm_key = os.environ.get("LLM_API_KEY", "potato").strip()
+    g_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    g_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite").strip()
 
-    if llm_base:
-        msgs = [{"role": "system", "content": system_prompt}] + history + [{"role": "user", "content": user_text}]
-        chosen_model = llm_model
-        avail = _list_ollama_models(llm_base)
-        if avail and chosen_model not in avail:
-            # Match prefix (e.g. qwen2.5:1.5b vs qwen2.5:1.5b-instruct) or fall back to first installed model
-            pref = [m for m in avail if m.startswith(chosen_model)]
-            chosen_model = pref[0] if pref else avail[0]
-        try:
-            reply = _call_openai_compat(llm_base, llm_key, chosen_model, msgs)
-            if reply:
-                brain = f"local:{chosen_model}"
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:160]
-            err_msg = f"local HTTP {exc.code}: {detail}"
-            errors.append(err_msg)
-            print(f"[llm-err] {err_msg}", flush=True)
-        except Exception as exc:
-            err_msg = f"local: {exc}"
-            errors.append(err_msg)
-            print(f"[llm-err] {err_msg}", flush=True)
-
-    # Try 2: Gemini API fallback (if configured)
-    if not reply:
-        g_key = os.environ.get("GEMINI_API_KEY", "").strip()
-        g_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
-        if g_key:
+    for backend in order:
+        if reply:
+            break
+        if backend == "local" and llm_base:
+            msgs = [{"role": "system", "content": system_prompt}] + history + [{"role": "user", "content": user_text}]
+            chosen_model = llm_model
+            avail = _list_ollama_models(llm_base)
+            is_ollama = bool(avail) or ":11434" in llm_base
+            if avail and chosen_model not in avail:
+                pref = [m for m in avail if m.startswith(chosen_model)]
+                chosen_model = pref[0] if pref else avail[0]
             try:
-                reply = _call_gemini(g_key, g_model, system_prompt, history, user_text)
+                if is_ollama:
+                    try:
+                        reply = _call_ollama_native(llm_base, chosen_model, msgs)
+                    except urllib.error.HTTPError as oe:
+                        if oe.code == 404:
+                            reply = _call_openai_compat(llm_base, llm_key, chosen_model, msgs)
+                        else:
+                            raise
+                else:
+                    reply = _call_openai_compat(llm_base, llm_key, chosen_model, msgs)
                 if reply:
-                    brain = f"gemini:{g_model}"
+                    brain = f"local:{chosen_model}"
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")[:160]
+                err_msg = f"local HTTP {exc.code}: {detail}"
+                errors.append(err_msg)
+                print(f"[llm-err] {err_msg}", flush=True)
+            except Exception as exc:
+                err_msg = f"local: {exc}"
+                errors.append(err_msg)
+                print(f"[llm-err] {err_msg}", flush=True)
+        elif backend == "gemini" and g_key:
+            try:
+                reply, used_model = _call_gemini(g_key, g_model, system_prompt, history, user_text)
+                if reply:
+                    brain = f"gemini:{used_model}"
             except urllib.error.HTTPError as exc:
                 detail = exc.read().decode("utf-8", errors="replace")[:160]
                 err_msg = f"gemini HTTP {exc.code}: {detail}"

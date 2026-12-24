@@ -202,6 +202,19 @@ async def on_message(message: discord.Message) -> None:
         await send_chunked(message, out)
         return
 
+    if low.startswith("!brain"):
+        if not owner:
+            await send_chunked(message, owner_required_msg(uid))
+            return
+        mode = raw_text[6:].strip().lower()
+        if mode not in ("local", "gemini"):
+            cur = os.environ.get("LLM_PREFER", "local")
+            await send_chunked(message, f"Current primary brain: `{cur}`.\nSwitch with `!brain gemini` (fast cloud) or `!brain local` (private S22 Ollama).")
+            return
+        os.environ["LLM_PREFER"] = mode
+        await send_chunked(message, f"🧠 Switched primary brain to **`{mode}`** (with automatic fallback to the other!).")
+        return
+
     if low == "!clear":
         await asyncio.to_thread(clear_history, cid)
         await send_chunked(message, "🧹 Cleared conversation memory for this channel.")

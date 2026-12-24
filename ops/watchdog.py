@@ -563,6 +563,7 @@ class PotatoWatchdog:
             "LLM_BASE_URL",
             "LLM_MODEL",
             "LLM_API_KEY",
+            "LLM_PREFER",
             "LOCAL_LLM_URL",
             "LOCAL_LLM_MODEL",
             "LOCAL_LLM_API_KEY",
@@ -585,7 +586,7 @@ class PotatoWatchdog:
         if llm_enabled:
             lcmd = cfg.get("LLM_CMD", "").strip()
             if lcmd:
-                llm_env: dict[str, str] = {"OLLAMA_KEEP_ALIVE": "5m"}
+                llm_env: dict[str, str] = {"OLLAMA_KEEP_ALIVE": "15m"}
                 if cfg.get("LLM_HOST"):
                     llm_env["OLLAMA_HOST"] = cfg["LLM_HOST"]
                 svcs["llm"] = ManagedService(

@@ -14,6 +14,7 @@ import secrets
 import sqlite3
 import string
 import time
+import urllib.error
 import urllib.request
 import psutil
 
@@ -801,21 +802,30 @@ class ChatRequest(BaseModel):
     history: list[ChatTurn] = Field(default_factory=list)
 
 
+_mochi_resolved_gemini: str | None = None
+
+
 def _detect_llm_backend() -> dict:
+    prefer = os.environ.get("LLM_PREFER", "local").strip().lower()
     local_url = os.environ.get("LOCAL_LLM_URL", "").strip()
-    if local_url:
-        return {
-            "provider": "local-llm",
-            "model": os.environ.get("LOCAL_LLM_MODEL", "qwen-local"),
-            "url": local_url,
-        }
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if gemini_key:
-        return {
-            "provider": "gemini",
-            "model": os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
-            "key": gemini_key,
-        }
+    local_cfg = {
+        "provider": "local-llm",
+        "model": os.environ.get("LOCAL_LLM_MODEL", "qwen-local"),
+        "url": local_url,
+    } if local_url else None
+    gemini_cfg = {
+        "provider": "gemini",
+        "model": _mochi_resolved_gemini or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite"),
+        "key": gemini_key,
+    } if gemini_key else None
+
+    if prefer == "gemini" and gemini_cfg:
+        return gemini_cfg
+    if local_cfg:
+        return local_cfg
+    if gemini_cfg:
+        return gemini_cfg
     return {"provider": "edge-rag", "model": "hybrid-bm25-cosine", "url": ""}
 
 
@@ -847,31 +857,71 @@ def _call_local_llm(url: str, model: str, messages: list[dict]) -> str | None:
     return None
 
 
+def _discover_mochi_gemini_model(api_key: str) -> str | None:
+    try:
+        req = urllib.request.Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}",
+            headers={"User-Agent": "potato-mochi/3.0"},
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        cands = []
+        for m in data.get("models") or []:
+            name = str(m.get("name", "")).replace("models/", "")
+            methods = m.get("supportedGenerationMethods") or []
+            if "generateContent" not in methods or "flash" not in name.lower():
+                continue
+            if any(bad in name.lower() for bad in ("audio", "tts", "image", "robotics", "computer-use", "thinking-exp")):
+                continue
+            cands.append(name)
+        for pref in ("gemini-2.5-flash-lite", "gemini-3-flash", "gemini-3-flash-preview", "gemini-2.0-flash"):
+            for c in cands:
+                if c == pref or c.startswith(pref):
+                    return c
+        return cands[0] if cands else None
+    except Exception:
+        return None
+
+
 def _call_gemini(api_key: str, model: str, system_text: str, history: list[dict], user_text: str) -> str | None:
-    """Calls Gemini generateContent REST API using stdlib urllib (zero extra deps)."""
-    endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-    contents = []
-    for turn in history[-4:]:
-        role = "model" if turn["role"] == "assistant" else "user"
-        contents.append({"role": role, "parts": [{"text": turn["content"]}]})
-    contents.append({"role": "user", "parts": [{"text": user_text}]})
-    payload = json.dumps(
-        {
-            "systemInstruction": {"parts": [{"text": system_text}]},
-            "contents": contents,
-            "generationConfig": {"temperature": 0.65, "maxOutputTokens": 240},
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(endpoint, data=payload, headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=12) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-        cands = data.get("candidates") or []
-        if cands:
-            parts = ((cands[0].get("content") or {}).get("parts")) or []
-            text = "".join(p.get("text", "") for p in parts).strip()
-            if text:
-                return text
-    return None
+    """Calls Gemini generateContent REST API using stdlib urllib with auto-404 model discovery."""
+    global _mochi_resolved_gemini
+    active = _mochi_resolved_gemini or model
+
+    def _once(mname: str) -> str | None:
+        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{mname}:generateContent?key={api_key}"
+        contents = []
+        for turn in history[-4:]:
+            role = "model" if turn["role"] == "assistant" else "user"
+            contents.append({"role": role, "parts": [{"text": turn["content"]}]})
+        contents.append({"role": "user", "parts": [{"text": user_text}]})
+        payload = json.dumps(
+            {
+                "systemInstruction": {"parts": [{"text": system_text}]},
+                "contents": contents,
+                "generationConfig": {"temperature": 0.65, "maxOutputTokens": 600},
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(endpoint, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            cands = data.get("candidates") or []
+            if cands:
+                parts = ((cands[0].get("content") or {}).get("parts")) or []
+                text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+                if text:
+                    return text
+        return None
+
+    try:
+        return _once(active)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            found = _discover_mochi_gemini_model(api_key)
+            if found and found != active:
+                _mochi_resolved_gemini = found
+                return _once(found)
+        raise
 
 
 def _tool_recent_guestbook() -> list[dict]:
