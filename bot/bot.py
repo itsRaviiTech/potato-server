@@ -183,7 +183,7 @@ async def on_message(message: discord.Message) -> None:
     owner = is_owner(uid)
 
     # --- Public / utility commands ---
-    if low in ("!help", "help", "!commands"):
+    if low in ("!help", "help", "!commands", "!list"):
         await send_chunked(message, HELP_TEXT)
         return
 
@@ -355,6 +355,12 @@ async def on_message(message: discord.Message) -> None:
         for h in hits:
             lines.append(f"• **`{h['path']}`** *(score {h['score']})*\n  > {h['text'][:240].replace(chr(10), ' ')}")
         await send_chunked(message, "\n".join(lines))
+        return
+
+    # Catch typos/unknown !commands instead of letting the LLM hallucinate what they do
+    if low.startswith("!"):
+        bad_cmd = raw_text.split()[0]
+        await send_chunked(message, f"❓ Unknown command `{bad_cmd}`. Send `!help` or `!list` to see all available commands.")
         return
 
     # --- Micro-Agent Natural Language Turn (non-blocking thread) ---
